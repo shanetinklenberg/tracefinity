@@ -152,7 +152,10 @@ class ImageProcessor:
     def _detect_markers_on_image(
         self, gray: np.ndarray, aruco_dict, aruco_params,
     ) -> tuple[list[np.ndarray] | None, np.ndarray | None]:
-        """run ArUco detection on a grayscale image. returns (corners, ids)."""
+        """run ArUco detection on a grayscale image. returns (corners, ids).
+
+        ids is normalised to a 1-D array (newer OpenCV returns 1-D;
+        older cv2.aruco.detectMarkers returns (N,1))."""
         try:
             detector = cv2.aruco.ArucoDetector(aruco_dict, aruco_params)
             corners_list, ids, _rejected = detector.detectMarkers(gray)
@@ -160,6 +163,8 @@ class ImageProcessor:
             corners_list, ids, _rejected = cv2.aruco.detectMarkers(
                 gray, aruco_dict, parameters=aruco_params
             )
+        if ids is not None and ids.ndim > 1:
+            ids = ids.flatten()
         return corners_list, ids
 
     def detect_fiducial_markers(
@@ -229,7 +234,7 @@ class ImageProcessor:
                     logger.info(
                         "fiducial detection (%s): found %d markers (IDs: %s) — "
                         "need 4 matching a paper size",
-                        name, len(ids), sorted(int(i[0]) for i in ids),
+                        name, len(ids), sorted(int(i) for i in ids),
                     )
                 elif ids is not None:
                     logger.info(
@@ -238,7 +243,7 @@ class ImageProcessor:
                 continue
 
             # check each paper size's marker set
-            found_ids = set(int(i[0]) for i in ids)
+            found_ids = set(int(i) for i in ids)
             for ps, expected_ids in _PAPER_MARKER_IDS.items():
                 if set(expected_ids).issubset(found_ids):
                     logger.info(
@@ -286,7 +291,7 @@ class ImageProcessor:
         }
         corner_centers: dict[int, tuple[float, float]] = {}
         for marker_corners, marker_id in zip(corners_list, ids):
-            mid = int(marker_id[0])
+            mid = int(marker_id)
             if mid in id_to_corner:
                 center = tuple(marker_corners[0].mean(axis=0))
                 corner_centers[id_to_corner[mid]] = (
@@ -302,7 +307,7 @@ class ImageProcessor:
 
         # reject degenerate detections (marker edge shorter than 1 px)
         for marker_corners, marker_id in zip(corners_list, ids):
-            mid = int(marker_id[0])
+            mid = int(marker_id)
             if mid not in expected_set:
                 continue
             pts = marker_corners[0]

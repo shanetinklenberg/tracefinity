@@ -7,7 +7,7 @@ import time
 from functools import reduce
 
 import cadquery as cq
-import cadquery.exporters as cq_exporters
+cq_exporters = cq.exporters
 from cqgridfinity import GridfinityBox
 
 from app.models.schemas import GenerateRequest
