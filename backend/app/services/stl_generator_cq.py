@@ -71,13 +71,14 @@ class CQGridfinityGenerator(BinGenerator):
             holes=use_cq_holes,
             no_lip=not config.stacking_lip,
             wall_th=config.wall_thickness,
+            solid=True,
             scoops=getattr(config, "scoops", False),
             scoop_rad=getattr(config, "scoop_rad", 11.0),
             labels=getattr(config, "front_label", False),
             label_width=getattr(config, "label_width", 12.0),
             length_div=getattr(config, "length_div", 0),
             width_div=getattr(config, "width_div", 0),
-            lite_style=getattr(config, "lite_style", False),
+            lite_style=False,  # incompatible with solid=True
         )
         logger.info("GridfinityBox shell: %.2fs", time.monotonic() - t0)
 
@@ -196,13 +197,30 @@ class CQGridfinityGenerator(BinGenerator):
         if len(pts) < 3:
             return None
         try:
-            outer_wire = cq.Wire.makePolygon([cq.Vector(x, y, z_start) for x, y in pts])
-            inner_wires = [
-                cq.Wire.makePolygon([cq.Vector(x, y, z_start) for x, y in ring])
-                for ring in inner_rings
-                if len(ring) >= 3
-            ]
-            return cq.Solid.extrudeLinear(outer_wire, inner_wires, cq.Vector(0, 0, -depth))
+            # Close polygons – Wire.makePolygon / Face.makeFromWires need closed loops
+            closed_pts = pts + [pts[0]]
+            if inner_rings:
+                outer_wire = cq.Wire.makePolygon(
+                    [cq.Vector(x, y, z_start) for x, y in closed_pts]
+                )
+                inner_wires = [
+                    cq.Wire.makePolygon(
+                        [cq.Vector(x, y, z_start) for x, y in (ring + [ring[0]])]
+                    )
+                    for ring in inner_rings
+                    if len(ring) >= 3
+                ]
+                face = cq.Face.makeFromWires(outer_wire, inner_wires)
+                return face.extrude(cq.Vector(0, 0, -depth))
+            else:
+                return (
+                    cq.Workplane("XY")
+                    .workplane(offset=z_start)
+                    .polyline(closed_pts)
+                    .close()
+                    .extrude(-depth, combine=False)
+                    .val()
+                )
         except Exception:
             logger.warning("polygon cutter failed (%d pts), skipping", len(pts), exc_info=True)
             return None
@@ -296,11 +314,16 @@ class CQGridfinityGenerator(BinGenerator):
             if expanded.is_empty or expanded.geom_type != "Polygon":
                 return None
 
+            # Close polygons so Wire.makePolygon produces closed wires
             top_pts = list(expanded.exterior.coords)[:-1]
+            top_closed = top_pts + [top_pts[0]]
+            bot_closed = pts + [pts[0]]
             top_wire = cq.Wire.makePolygon(
-                [cq.Vector(x, y, z_start + chamfer) for x, y in top_pts]
+                [cq.Vector(x, y, z_start + chamfer) for x, y in top_closed]
             )
-            bot_wire = cq.Wire.makePolygon([cq.Vector(x, y, z_start) for x, y in pts])
+            bot_wire = cq.Wire.makePolygon(
+                [cq.Vector(x, y, z_start) for x, y in bot_closed]
+            )
             return cq.Solid.makeLoft([top_wire, bot_wire])
         except Exception:
             logger.warning("chamfer cutter failed, skipping", exc_info=True)
