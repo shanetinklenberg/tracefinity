@@ -74,14 +74,14 @@ if $DO_RUN; then
 
   # Check if port is already in use (by another tracefinity container)
   if command -v lsof &>/dev/null; then
-    if lsof -ti ":$PORT" 2>/dev/null | grep -q .; then
+    if lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | grep -q .; then
       echo "==> Warning: port $PORT is in use — stopping existing listener"
       if docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
         docker stop "$CONTAINER_NAME" 2>/dev/null || true
         sleep 0.5
       fi
       # If still in use after stopping our container, warn — don't force kill
-      if lsof -ti ":$PORT" 2>/dev/null | grep -q .; then
+      if lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | grep -q .; then
         echo "==> ERROR: port $PORT is still in use by another process."
         echo "    Run: lsof -i :$PORT"
         echo "    Then stop that process or choose a different port with -p"
