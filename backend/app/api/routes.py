@@ -10,6 +10,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 from fastapi import APIRouter, Depends, Form, UploadFile, HTTPException
 from fastapi.responses import FileResponse, Response
 from starlette.requests import Request
@@ -203,8 +204,30 @@ def _translate_finger_holes(holes: list[FingerHole], dx: float, dy: float) -> li
     ]
 
 
-def _polygon_source_transform(poly: Polygon, scale_factor: float) -> tuple[float, float] | None:
-    """return image-pixel origin in the centered tool's mm coordinate space."""
+def _polygon_source_transform(
+    poly: Polygon,
+    scale_factor: float,
+    angle_degrees: float = 0.0,
+    target_points: list[Point] | None = None,
+) -> list[float] | None:
+    """return image-pixel to tool-mm affine transform for a centered polygon."""
+    if target_points and len(target_points) == len(poly.points) and len(target_points) >= 3:
+        src = np.array([(p.x, p.y) for p in poly.points], dtype=np.float64)
+        dst = np.array([(p.x, p.y) for p in target_points], dtype=np.float64)
+        system = np.zeros((len(src) * 2, 6), dtype=np.float64)
+        system[0::2, 0] = src[:, 0]
+        system[0::2, 2] = src[:, 1]
+        system[0::2, 4] = 1.0
+        system[1::2, 1] = src[:, 0]
+        system[1::2, 3] = src[:, 1]
+        system[1::2, 5] = 1.0
+        target = np.empty(len(src) * 2, dtype=np.float64)
+        target[0::2] = dst[:, 0]
+        target[1::2] = dst[:, 1]
+        coeffs, _, rank, _ = np.linalg.lstsq(system, target, rcond=None)
+        if rank == 6:
+            return [float(c) for c in coeffs]
+
     points_mm = [(p.x * scale_factor, p.y * scale_factor) for p in poly.points]
     if not points_mm:
         return None
@@ -212,7 +235,21 @@ def _polygon_source_transform(poly: Polygon, scale_factor: float) -> tuple[float
     ys = [p[1] for p in points_mm]
     cx = (min(xs) + max(xs)) / 2
     cy = (min(ys) + max(ys)) / 2
-    return -cx, -cy
+
+    rad = math.radians(angle_degrees)
+    cos_a = math.cos(rad)
+    sin_a = math.sin(rad)
+    tx = -(cos_a * cx - sin_a * cy)
+    ty = -(sin_a * cx + cos_a * cy)
+
+    return [
+        scale_factor * cos_a,
+        scale_factor * sin_a,
+        -scale_factor * sin_a,
+        scale_factor * cos_a,
+        tx,
+        ty,
+    ]
 
 
 def _bounds_mm(points: list[Point]) -> tuple[float, float, float, float] | None:
@@ -278,16 +315,16 @@ def _tool_image_context(tool: Tool, sessions: SessionStore, load_missing_dimensi
         session = sessions.get(tool.source_session_id)
         if session and session.corrected_image_path and session.scale_factor:
             poly = _find_source_polygon(tool, session)
-            source_origin = _polygon_source_transform(poly, session.scale_factor) if poly else None
-            if source_origin:
+            transform = _polygon_source_transform(
+                poly,
+                session.scale_factor,
+                target_points=tool.points,
+            ) if poly else None
+            if transform:
                 image_path = session.corrected_image_path
                 if tool.source_image_path != image_path:
                     tool.source_image_path = image_path
                     updated = True
-                transform = [
-                    session.scale_factor, 0.0, 0.0, session.scale_factor,
-                    source_origin[0], source_origin[1],
-                ]
                 if tool.source_image_transform != transform:
                     tool.source_image_transform = transform
                     updated = True
@@ -1381,8 +1418,49 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
         if not centered:
             continue
 
+        # Auto-rotate to minimise bounding box area.
+        # Points are already centred at origin by scale_and_centre, so
+        # rotating around (0, 0) is correct.
+        source_angle = 0.0
+        if len(centered) >= 2:
+            pts_for_rotation = [(p.x, p.y) for p in centered]
+            angle = _optimal_rotation_angle(pts_for_rotation)
+            if abs(angle) >= 0.01:
+                source_angle = angle
+                rad = math.radians(angle)
+                cos_a = math.cos(rad)
+                sin_a = math.sin(rad)
+                centered = [
+                    Point(x=p.x * cos_a - p.y * sin_a,
+                          y=p.x * sin_a + p.y * cos_a)
+                    for p in centered
+                ]
+                interior_rings = [
+                    [Point(x=pp.x * cos_a - pp.y * sin_a,
+                           y=pp.x * sin_a + pp.y * cos_a)
+                     for pp in ring]
+                    for ring in interior_rings
+                ]
+                fholes = [
+                    FingerHole(
+                        id=fh.id,
+                        x=fh.x * cos_a - fh.y * sin_a,
+                        y=fh.x * sin_a + fh.y * cos_a,
+                        radius=fh.radius, width=fh.width, height=fh.height,
+                        rotation=(fh.rotation + angle) % 360,
+                        shape=fh.shape,
+                        depth_override=fh.depth_override,
+                    )
+                    for fh in fholes
+                ]
+
         tool_id = str(uuid.uuid4())
-        source_transform = _polygon_source_transform(poly, sf)
+        source_transform = _polygon_source_transform(
+            poly,
+            sf,
+            source_angle,
+            target_points=centered,
+        )
 
         thumbnail_path = None
         if src_img:
@@ -1401,10 +1479,7 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
             source_image_path=session.corrected_image_path,
             source_image_width=src_img.width if src_img else None,
             source_image_height=src_img.height if src_img else None,
-            source_image_transform=(
-                [sf, 0.0, 0.0, sf, source_transform[0], source_transform[1]]
-                if source_transform else None
-            ),
+            source_image_transform=source_transform,
             thumbnail_path=thumbnail_path,
             created_at=datetime.utcnow().isoformat(),
             webhook_url=session.webhook_url,
