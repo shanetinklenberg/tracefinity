@@ -1,7 +1,7 @@
 'use client'
 
 import { ReactNode } from 'react'
-import { MousePointer2, Plus, Minus, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Fingerprint, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, ArrowLeftRight, Waypoints } from 'lucide-react'
+import { MousePointer2, Plus, Minus, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Fingerprint, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, ArrowLeftRight, Waypoints, Check } from 'lucide-react'
 import type { KeepSide } from '@/lib/symmetry'
 import type { FingerHole } from '@/types'
 import { SNAP_GRID_MIN, SNAP_GRID_MAX } from '@/lib/constants'
@@ -29,6 +29,7 @@ interface Props {
   toggleMirror: () => void
   keepSide: KeepSide
   flipKeepSide: () => void
+  onApplyMirror?: () => void
   simplifyLevel: number
   onSimplifyPreview: (level: number) => void
   onSimplifyCommit: () => void
@@ -59,7 +60,7 @@ export function ToolEditorToolbar({
   editMode, setEditMode,
   smoothed, smoothLevel, onSmoothedChange, onSmoothLevelChange,
   snapEnabled, setSnapEnabled, snapGrid, setSnapGrid,
-  mirrorMode, toggleMirror, keepSide, flipKeepSide,
+  mirrorMode, toggleMirror, keepSide, flipKeepSide, onApplyMirror,
   simplifyLevel, onSimplifyPreview, onSimplifyCommit, simplifyDisabled, nodeCount,
   canUndo, canRedo, handleUndo, handleRedo,
   cutoutOpen, setCutoutOpen,
@@ -251,6 +252,16 @@ export function ToolEditorToolbar({
         </button>
         {mirrorMode && (
           <>
+            {onApplyMirror && (
+              <button
+                onClick={onApplyMirror}
+                className="px-2 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors bg-accent-muted text-accent hover:bg-accent/20"
+                title="Apply mirror along the current axis"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Apply
+              </button>
+            )}
             <button
               onClick={flipKeepSide}
               className="px-1.5 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors hover:bg-border/50 text-text-secondary"

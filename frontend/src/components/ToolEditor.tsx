@@ -352,26 +352,29 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     }
     const pts = pointsRef.current
     if (pts.length < 3) return
-    // snapshot the original geometry before establishing symmetry
+    // snapshot original geometry, show axis, but DON'T symmetrize yet —
+    // the user must click Apply after positioning the axis
     preMirrorPointsRef.current = pts.map(p => ({ ...p }))
     preMirrorHolesRef.current = holesRef.current.map(fh => ({ ...fh }))
     const c = centroidOf(pts)
-    // default axis: vertical line through centroid, spanning the bounding box
     let minY = Infinity, maxY = -Infinity
     for (const p of pts) { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y) }
     const axis: SymmetryAxis = { x1: c.x, y1: minY - 5, x2: c.x, y2: maxY + 5 }
-    if (applySymmetrize(axis, keepSide)) {
-      setSymmetryAxis(axis)
-      setMirrorMode(true)
-    }
-  }, [mirrorMode, keepSide, applySymmetrize])
+    setSymmetryAxis(axis)
+    setMirrorMode(true)
+  }, [mirrorMode])
 
   const flipKeepSide = useCallback(() => {
+    setKeepSide(prev => prev === 'low' ? 'high' : 'low')
+  }, [])
+
+  const applyMirror = useCallback(() => {
     const axis = axisRef.current
     if (!axis) return
-    const next: KeepSide = keepSide === 'low' ? 'high' : 'low'
-    if (applySymmetrize(axis, next, preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined, preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined)) setKeepSide(next)
-  }, [keepSide, applySymmetrize])
+    const srcPts = preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined
+    const srcHoles = preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined
+    applySymmetrizeRef.current(axis, keepSideRef.current, srcPts, srcHoles)
+  }, [])
 
   const centroid = (() => {
     if (displayPoints.length === 0) return { x: 0, y: 0 }
@@ -752,12 +755,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       }
       if (dragging.type === 'axis') {
         setDragging(null)
-        const axis = axisRef.current
-        if (axis) {
-          const srcPts = preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined
-          const srcHoles = preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined
-          applySymmetrizeRef.current(axis, keepSideRef.current, srcPts, srcHoles)
-        }
+        // don't symmetrize — user clicks Apply when ready
         return
       }
       const finalPoints = dragPointsRef.current ?? pointsRef.current
@@ -902,6 +900,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           toggleMirror={toggleMirror}
           keepSide={keepSide}
           flipKeepSide={flipKeepSide}
+          onApplyMirror={mirrorMode ? applyMirror : undefined}
           simplifyLevel={simplifyLevel}
           onSimplifyPreview={previewSimplify}
           onSimplifyCommit={commitSimplify}
