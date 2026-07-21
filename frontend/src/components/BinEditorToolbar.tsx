@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { MousePointer2, Trash2, Magnet, Type, Pencil, Maximize2 } from 'lucide-react'
+import { MousePointer2, Trash2, Magnet, Type, Pencil, Maximize2, RefreshCw } from 'lucide-react'
 import type { FingerHole, PlacedTool, TextLabel } from '@/types'
 import { SNAP_GRID_MIN, SNAP_GRID_MAX } from '@/lib/constants'
 import { cutoutShapeLabel, isRectangularCutout } from '@/lib/cutouts'
@@ -97,6 +97,7 @@ interface Props {
   maxCutoutDepth: number
   onSetCutoutDepthOverride: (toolId: string, depth: number | null) => void
   onSetHoleDepthOverride: (toolId: string, holeId: string, depth: number | null) => void
+  onRotateTool?: (toolId: string, rotation: number) => void
 }
 
 const tbBtn = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap'
@@ -127,6 +128,7 @@ export function BinEditorToolbar({
   maxCutoutDepth,
   onSetCutoutDepthOverride,
   onSetHoleDepthOverride,
+  onRotateTool,
 }: Props) {
   return (
     <>
@@ -217,6 +219,21 @@ export function BinEditorToolbar({
               resetKey={`tool:${selectedTool.id}`}
             />
           </div>
+          {onRotateTool && (
+            <div
+              className="flex items-center gap-1 text-[10px] text-text-muted"
+              title="Rotation (degrees)"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <NumericInput
+                value={selectedTool.rotation ?? 0}
+                onChange={(deg) => onRotateTool(selectedTool.id, deg)}
+                className="w-12 px-1 py-1 bg-elevated border border-border-subtle rounded-[6px] text-text-primary text-[10px] text-center outline-none focus:border-accent"
+                min={-360} max={360} step={1}
+              />
+              <span>°</span>
+            </div>
+          )}
           {onEditTool && (
             <button
               onClick={() => onEditTool(selectedTool.tool_id)}

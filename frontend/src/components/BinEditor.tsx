@@ -592,6 +592,41 @@ export function BinEditor({
     }))
   }
 
+  const handleRotateToolAbsolute = (toolId: string, newRotation: number) => {
+    const tool = placedTools.find(t => t.id === toolId)
+    if (!tool) return
+    const delta = newRotation - (tool.rotation || 0)
+    if (Math.abs(delta) < 0.001) return
+
+    const cx = tool.points.reduce((s, p) => s + p.x, 0) / tool.points.length
+    const cy = tool.points.reduce((s, p) => s + p.y, 0) / tool.points.length
+    const rad = delta * (Math.PI / 180)
+    const cos = Math.cos(rad)
+    const sin = Math.sin(rad)
+
+    onPlacedToolsChange(placedTools.map(t => {
+      if (t.id !== toolId) return t
+      return {
+        ...t,
+        rotation: ((newRotation % 360) + 360) % 360,
+        points: t.points.map(p => {
+          const dx = p.x - cx; const dy = p.y - cy
+          return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
+        }),
+        finger_holes: t.finger_holes.map(fh => {
+          const dx = fh.x - cx; const dy = fh.y - cy
+          return { ...fh, x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
+        }),
+        interior_rings: (t.interior_rings ?? []).map(ring =>
+          ring.map(p => {
+            const dx = p.x - cx; const dy = p.y - cy
+            return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
+          }),
+        ),
+      }
+    }))
+  }
+
   const handleHoleClick = (toolId: string, holeId: string, e: React.MouseEvent) => {
     e.stopPropagation()
     setSelection({ type: 'hole', toolId, holeId })
@@ -635,6 +670,7 @@ export function BinEditor({
           maxCutoutDepth={maxCutoutDepth}
           onSetCutoutDepthOverride={setCutoutDepthOverride}
           onSetHoleDepthOverride={setHoleDepthOverride}
+          onRotateTool={handleRotateToolAbsolute}
         />
       </div>
       <BinEditorCanvas

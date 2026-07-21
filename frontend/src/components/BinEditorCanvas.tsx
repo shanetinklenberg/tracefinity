@@ -288,6 +288,55 @@ export function BinEditorCanvas({
                     </g>
                   )
                 })}
+
+                {/* rotation ring + grab handle */}
+                {(() => {
+                  const cxMm = tool.points.reduce((s, p) => s + p.x, 0) / tool.points.length
+                  const cyMm = tool.points.reduce((s, p) => s + p.y, 0) / tool.points.length
+                  const cx = cxMm * DISPLAY_SCALE
+                  const cy = cyMm * DISPLAY_SCALE
+                  // ring radius = bounding-box diagonal / 2 + 12mm padding
+                  const bbW = (bMaxX - bMinX) * DISPLAY_SCALE
+                  const bbH = (bMaxY - bMinY) * DISPLAY_SCALE
+                  const ringR = Math.sqrt(bbW * bbW + bbH * bbH) / 2 + 12 * DISPLAY_SCALE
+                  const angleRad = ((tool.rotation || 0) * Math.PI) / 180
+                  const hx = cx + ringR * Math.cos(angleRad - Math.PI / 2)
+                  const hy = cy + ringR * Math.sin(angleRad - Math.PI / 2)
+                  const dotR = handleR * 1.2
+                  return (
+                    <g>
+                      {/* ring */}
+                      <circle
+                        cx={cx} cy={cy} r={ringR}
+                        fill="none" stroke="rgba(90, 180, 222, 0.2)" strokeWidth={1}
+                        strokeDasharray={`${handleR * 0.5},${handleR * 0.5}`}
+                        className="pointer-events-none"
+                      />
+                      {/* line from center to handle */}
+                      <line
+                        x1={cx} y1={cy} x2={hx} y2={hy}
+                        stroke="rgba(90, 180, 222, 0.35)" strokeWidth={1}
+                        className="pointer-events-none"
+                      />
+                      {/* handle dot */}
+                      <circle
+                        cx={hx} cy={hy} r={dotR}
+                        fill="rgba(90, 180, 222, 0.9)" stroke="rgba(148, 163, 184, 0.8)" strokeWidth={1}
+                        className="cursor-rotate"
+                        onMouseDown={handleRotateMouseDown(tool.id)}
+                        onClick={stopClick}
+                      />
+                      {/* transparent larger hit area */}
+                      <circle
+                        cx={hx} cy={hy} r={dotR * 2}
+                        fill="transparent"
+                        className="cursor-rotate"
+                        onMouseDown={handleRotateMouseDown(tool.id)}
+                        onClick={stopClick}
+                      />
+                    </g>
+                  )
+                })()}
               </g>
             )
           })()}
