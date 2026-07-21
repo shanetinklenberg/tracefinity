@@ -22,6 +22,18 @@ GF_HEIGHT_UNIT = 7.0
 GF_BASE_HEIGHT = 4.75
 GF_CORNER_R = 3.75     # 4.0 - 0.25 inset
 
+# spherical finger-hole geometry
+FINGER_HOLE_FLOOR_CLEARANCE = 0.0  # kept for backward-compat; sphere bottom = pocket floor
+
+
+def _sphere_center_z_for_finger_hole(
+    wall_top_z: float, pocket_depth: float, radius: float
+) -> float:
+    """Z coordinate for the centre of a spherical finger-hole cutter."""
+    pocket_floor_z = wall_top_z - pocket_depth
+    return max(wall_top_z, pocket_floor_z + radius)
+
+
 # base layer heights (bottom to top)
 BASE_H_BOT = 0.8
 BASE_H_MID = 1.8

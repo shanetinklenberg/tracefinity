@@ -104,6 +104,12 @@ class CQGridfinityGenerator(BinGenerator):
             bin_solid = self._add_rim_collar(bin_solid, config, rim_units, wall_top_z)
             logger.info("rim collar (%du): %.2fs", rim_units, time.monotonic() - t1)
 
+        # front-wall finger scoops (cqgridfinity skips these when solid=True)
+        if getattr(config, "scoops", False):
+            t1 = time.monotonic()
+            bin_solid = self._add_scoops(bin_solid, config)
+            logger.info("scoops: %.2fs", time.monotonic() - t1)
+
         if polygons:
             t1 = time.monotonic()
             for sp in polygons:
@@ -233,7 +239,22 @@ class CQGridfinityGenerator(BinGenerator):
             rot = getattr(fh, "rotation", 0.0)
             eps = 0.01
 
-            if shape in ("circle", "cylinder"):
+            if shape == "circle":
+                # spherical finger scoop — sphere centred so its bottom
+                # never dips below the pocket floor
+                r = fh.radius_mm
+                pocket_floor_z = z_start - depth
+                sphere_z = max(z_start, pocket_floor_z + r)
+                solid = (
+                    cq.Workplane("XY")
+                    .workplane(offset=sphere_z)
+                    .moveTo(x, y)
+                    .sphere(r, combine=False)
+                    .val()
+                )
+                return solid
+
+            elif shape == "cylinder":
                 r = fh.radius_mm
                 solid = (
                     cq.Workplane("XY")
@@ -346,6 +367,61 @@ class CQGridfinityGenerator(BinGenerator):
         return None
 
     # ── geometry additions ────────────────────────────────────────────────────
+
+    def _add_scoops(self, bin_solid, config):
+        """Add front-wall finger scoop — a rounded cove at floor level.
+
+        cqgridfinityʼs render_scoops() returns None when solid=True,
+        so we build the scoop geometry ourselves and union it with the bin.
+        """
+        if not getattr(config, "scoops", False):
+            return bin_solid
+
+        scoop_rad = getattr(config, "scoop_rad", 11.0)
+        wt = config.wall_thickness
+        grid_x = config.grid_x
+        grid_y = config.grid_y
+
+        # inner bin dimensions in mm
+        inner_l = grid_x * GF_GRID - 2 * wt
+        inner_w = grid_y * GF_GRID - 2 * wt
+
+        # floor Z in post-translation coords  (GR_FLOOR + GR_BASE_HEIGHT)
+        floor_z = 2.25 + GF_BASE_HEIGHT  # = 7.0
+
+        # front inner wall Y (bin is centred at origin; front is –Y)
+        front_y = -inner_w / 2
+
+        # offset for the stacking lip overhang (same as cqgridfinity render_scoops)
+        lip_extra = 1.6 if config.stacking_lip else 0.0  # GR_UNDER_H
+
+        # cap scoop radius so it doesnʼt exceed the interior height
+        int_height = config.height_units * GF_HEIGHT_UNIT - GF_BASE_HEIGHT - 2.0
+        srad = min(scoop_rad, max(1.0, int_height - 0.1))
+
+        try:
+            # horizontal cylinder oriented along X, tangent to floor + front wall
+            cyl = (
+                cq.Workplane("YZ")
+                .circle(srad)
+                .extrude(inner_l, combine=False)
+                .translate(
+                    (
+                        -inner_l / 2,
+                        front_y + srad + lip_extra,
+                        floor_z + srad,
+                    )
+                )
+                .val()
+            )
+            # intersect with the bin interior so the cylinder doesnʼt protrude
+            # through the outer walls or floor
+            return bin_solid.cut(
+                bin_solid.intersect(cyl)
+            )
+        except Exception:
+            logger.warning("scoops failed, skipping", exc_info=True)
+            return bin_solid
 
     def _add_rim_collar(self, bin_solid, config, rim_units: int, wall_top_z: float):
         """Hollow collar above the floor for rim_units > 0."""
@@ -596,34 +672,55 @@ class CQGridfinityGenerator(BinGenerator):
         if not cut_points:
             return [part]
 
-        SIZE = 1000.0
+        # cover the full extents of the part; use the part's own bounding box
+        # for a generous but safe slab size
+        try:
+            bbox = part.BoundingBox()
+            xmin, xmax = bbox.xmin, bbox.xmax
+            ymin, ymax = bbox.ymin, bbox.ymax
+            zmin, zmax = bbox.zmin, bbox.zmax
+        except Exception:
+            xmin = ymin = zmin = -500.0
+            xmax = ymax = zmax = 500.0
+
+        z_center = (zmin + zmax) / 2
+        z_height = (zmax - zmin) + 20.0  # small safety margin
+
         pieces = []
-        all_bounds = [-SIZE] + list(cut_points) + [SIZE]
+        all_bounds = [xmin] + list(cut_points) + [xmax] if axis == "x" else [ymin] + list(cut_points) + [ymax]
 
         for i in range(len(all_bounds) - 1):
             lo, hi = all_bounds[i], all_bounds[i + 1]
             center = (lo + hi) / 2
             width = hi - lo
 
+            if width <= 0.01:
+                continue
+
             if axis == "x":
                 slab = (
                     cq.Workplane("XY")
-                    .box(width, SIZE * 2, SIZE * 2)
-                    .translate((center, 0, SIZE))
+                    .box(width, ymax - ymin + 20.0, z_height)
+                    .translate((center, (ymin + ymax) / 2, z_center))
                     .val()
                 )
             else:
                 slab = (
                     cq.Workplane("XY")
-                    .box(SIZE * 2, width, SIZE * 2)
-                    .translate((0, center, SIZE))
+                    .box(xmax - xmin + 20.0, width, z_height)
+                    .translate(((xmin + xmax) / 2, center, z_center))
                     .val()
                 )
 
             try:
                 piece = part.intersect(slab)
+                # unwrap single-solid compounds for cleaner output
+                if hasattr(piece, "Solids"):
+                    solids = piece.Solids()
+                    if len(solids) == 1:
+                        piece = solids[0]
                 try:
-                    vol = piece.Volume
+                    vol = piece.Volume()
                 except Exception:
                     vol = 1.0
                 if vol > 0.01:
