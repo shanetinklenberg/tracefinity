@@ -1478,7 +1478,7 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
             name=(body.labels or {}).get(poly.id, poly.label),
             points=centered,
             finger_holes=fholes,
-            interior_rings=interior_rings,
+            interior_rings=[],  # discard inner profiles from tracing
             source_session_id=session_id,
             source_polygon_id=poly.id,
             source_image_path=session.corrected_image_path,
