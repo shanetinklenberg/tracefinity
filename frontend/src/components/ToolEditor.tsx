@@ -83,6 +83,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const mirrorModeRef = useRef(mirrorMode)
   const axisRef = useRef(symmetryAxis)
   const keepSideRef = useRef(keepSide)
+  const preMirrorPointsRef = useRef<Point[]>([])
+  const preMirrorHolesRef = useRef<FingerHole[]>([])
   useEffect(() => { mirrorModeRef.current = mirrorMode }, [mirrorMode])
   useEffect(() => { axisRef.current = symmetryAxis }, [symmetryAxis])
   useEffect(() => { keepSideRef.current = keepSide }, [keepSide])
@@ -276,9 +278,19 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const idCounter = useRef(0)
   const newHoleId = useCallback((seed: string) => `${seed}-m${++idCounter.current}`, [])
 
-  // mirror one half onto the other, establishing the canonical symmetric order
-  const applySymmetrize = useCallback((axis: SymmetryAxis, keep: KeepSide): boolean => {
-    const result = symmetrize(pointsRef.current, holesRef.current, axis, keep, newHoleId)
+  // mirror one half onto the other, establishing the canonical symmetric order.
+  // when sourcePoints/sourceHoles are provided they are used instead of the
+  // current live geometry — this prevents repeated symmetrization from degrading
+  // the outline when the axis is adjusted.
+  const applySymmetrize = useCallback((
+    axis: SymmetryAxis,
+    keep: KeepSide,
+    sourcePoints?: Point[],
+    sourceHoles?: FingerHole[],
+  ): boolean => {
+    const pts = sourcePoints ?? pointsRef.current
+    const hls = sourceHoles ?? holesRef.current
+    const result = symmetrize(pts, hls, axis, keep, newHoleId)
     if (!result) {
       setMirrorNote('Outline crosses the axis more than twice — can’t mirror cleanly here.')
       return false
@@ -287,6 +299,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     pushHistory({ points: result.points, fingerHoles: result.fingerHoles, interiorRings: currentRingsRef.current })
     onPointsRef.current(result.points)
     onHolesRef.current(result.fingerHoles)
+    // update pre-mirror refs so subsequent axis adjustments use this stable base
+    preMirrorPointsRef.current = result.points.map(p => ({ ...p }))
+    preMirrorHolesRef.current = result.fingerHoles.map(fh => ({ ...fh }))
     return true
   }, [newHoleId, pushHistory])
 
@@ -319,10 +334,16 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     if (mirrorMode) {
       setMirrorMode(false)
       setMirrorNote(null)
+      preMirrorPointsRef.current = []
+      preMirrorHolesRef.current = []
       return
     }
     const pts = pointsRef.current
     if (pts.length < 3) return
+    // snapshot the original geometry so axis adjustments always
+    // symmetrize from a clean base, never from an already-mirrored result
+    preMirrorPointsRef.current = pts.map(p => ({ ...p }))
+    preMirrorHolesRef.current = holesRef.current.map(fh => ({ ...fh }))
     const c = centroidOf(pts)
     const axis: SymmetryAxis = { orientation: 'vertical', pos: c.x }
     if (applySymmetrize(axis, keepSide)) {
@@ -331,19 +352,19 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     }
   }, [mirrorMode, keepSide, applySymmetrize])
 
-  // re-mirror when the user changes orientation or which half is kept
+  // re-mirror from the pre-mirror originals when the user changes orientation
   const setAxisOrientation = useCallback((orientation: SymmetryAxis['orientation']) => {
-    const pts = pointsRef.current
+    const pts = preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : pointsRef.current
     const c = centroidOf(pts)
     const axis: SymmetryAxis = { orientation, pos: orientation === 'vertical' ? c.x : c.y }
-    if (applySymmetrize(axis, keepSide)) setSymmetryAxis(axis)
+    if (applySymmetrize(axis, keepSide, preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined, preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined)) setSymmetryAxis(axis)
   }, [keepSide, applySymmetrize])
 
   const flipKeepSide = useCallback(() => {
     const axis = axisRef.current
     if (!axis) return
     const next: KeepSide = keepSide === 'low' ? 'high' : 'low'
-    if (applySymmetrize(axis, next)) setKeepSide(next)
+    if (applySymmetrize(axis, next, preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined, preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined)) setKeepSide(next)
   }, [keepSide, applySymmetrize])
 
   const centroid = (() => {
@@ -429,7 +450,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     const current = axisRef.current
     if (!current) return
     const axis: SymmetryAxis = { ...current, pos }
-    if (applySymmetrizeRef.current(axis, keepSideRef.current)) {
+    const srcPts = preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined
+    const srcHoles = preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined
+    if (applySymmetrizeRef.current(axis, keepSideRef.current, srcPts, srcHoles)) {
       setSymmetryAxis(axis)
     }
   }, [])
@@ -729,7 +752,11 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       if (dragging.type === 'axis') {
         setDragging(null)
         const axis = axisRef.current
-        if (axis) applySymmetrizeRef.current(axis, keepSideRef.current)
+        if (axis) {
+          const srcPts = preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined
+          const srcHoles = preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined
+          applySymmetrizeRef.current(axis, keepSideRef.current, srcPts, srcHoles)
+        }
         return
       }
       const finalPoints = dragPointsRef.current ?? pointsRef.current
