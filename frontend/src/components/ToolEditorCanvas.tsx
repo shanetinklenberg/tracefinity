@@ -148,7 +148,7 @@ export function ToolEditorCanvas({
             strokeWidth={(sourceImage ? 2.5 : 2) / zoom}
           />
 
-          {/* symmetry axis */}
+          {/* symmetry axis — prominent line with grab handles at both ends */}
           {symmetryAxis && (() => {
             const ds = DISPLAY_SCALE
             const vertical = symmetryAxis.orientation === 'vertical'
@@ -157,20 +157,41 @@ export function ToolEditorCanvas({
             const y1 = vertical ? zvbY : pos
             const x2 = vertical ? pos : zvbX + zvbW
             const y2 = vertical ? zvbY + zvbH : pos
-            const hx = vertical ? pos : zvbX + zvbW * 0.5
-            const hy = vertical ? zvbY + zvbH * 0.12 : pos
+            const handleR = 11 / zoom
+            const cursorClass = vertical ? 'cursor-ew-resize' : 'cursor-ns-resize'
+            // handle positions — one at each end of the line
+            const h1x = x1, h1y = y1
+            const h2x = x2, h2y = y2
             return (
               <g>
+                {/* thick semi-transparent hit line for easier grabbing */}
                 <line
                   x1={x1} y1={y1} x2={x2} y2={y2}
-                  stroke="rgb(72, 168, 214)" strokeWidth={1.5 / zoom}
-                  strokeDasharray={`${8 / zoom},${6 / zoom}`}
+                  stroke="transparent" strokeWidth={20 / zoom}
+                  className={cursorClass}
+                  onMouseDown={onAxisMouseDown}
+                  onClick={(e) => e.stopPropagation()}
+                />
+                {/* visible axis line */}
+                <line
+                  x1={x1} y1={y1} x2={x2} y2={y2}
+                  stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
+                  strokeDasharray={`${10 / zoom},${6 / zoom}`}
                   className="pointer-events-none"
                 />
+                {/* grab handle at first end */}
                 <circle
-                  cx={hx} cy={hy} r={9 / zoom}
-                  fill="#1e293b" stroke="rgb(72, 168, 214)" strokeWidth={2 / zoom}
-                  className={vertical ? 'cursor-ew-resize' : 'cursor-ns-resize'}
+                  cx={h1x} cy={h1y} r={handleR}
+                  fill="#0f172a" stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
+                  className={cursorClass}
+                  onMouseDown={onAxisMouseDown}
+                  onClick={(e) => e.stopPropagation()}
+                />
+                {/* grab handle at second end */}
+                <circle
+                  cx={h2x} cy={h2y} r={handleR}
+                  fill="#0f172a" stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
+                  className={cursorClass}
                   onMouseDown={onAxisMouseDown}
                   onClick={(e) => e.stopPropagation()}
                 />
