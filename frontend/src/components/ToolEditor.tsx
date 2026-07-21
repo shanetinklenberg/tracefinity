@@ -11,12 +11,13 @@ import {
   insertMirroredVertex, deleteMirroredVertex, findHolePartner, isHoleOnAxis,
   type SymmetryAxis, type KeepSide,
 } from '@/lib/symmetry'
-import { DISPLAY_SCALE, SNAP_GRID, ZOOM_FACTOR } from '@/lib/constants'
+import { DISPLAY_SCALE, SNAP_GRID, ZOOM_FACTOR, MAX_HISTORY } from '@/lib/constants'
 import { cutoutShapeLabel, isRectangularCutout } from '@/lib/cutouts'
 import { useHistory } from '@/hooks/useHistory'
 import { ToolEditorToolbar } from '@/components/ToolEditorToolbar'
 import { ToolEditorCanvas } from '@/components/ToolEditorCanvas'
 import type { EditMode, Selection } from '@/components/ToolEditorToolbar'
+import { HistoryTimeline } from '@/components/HistoryTimeline'
 
 interface Props {
   points: Point[]
@@ -37,6 +38,9 @@ interface Props {
   onInteriorRingsChange?: (rings: Point[][]) => void
   onAutoRotate?: () => Promise<number | null>
   autoRotating?: boolean
+  initialHistory?: HistoryEntry[]
+  initialHistoryIndex?: number
+  onHistoryChange?: (entries: HistoryEntry[], index: number) => void
 }
 
 const PADDING_MM = 20
@@ -57,7 +61,7 @@ interface HistoryEntry {
   interiorRings: Point[][]
 }
 
-export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothedChange, onSmoothLevelChange, onInteriorRingsChange, onAutoRotate, autoRotating }: Props) {
+export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothedChange, onSmoothLevelChange, onInteriorRingsChange, onAutoRotate, autoRotating, initialHistory, initialHistoryIndex, onHistoryChange }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [editMode, setEditMode] = useState<EditMode>('select')
@@ -98,10 +102,18 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
 
   const currentRings = interiorRings ?? []
 
-  const { set: pushHistory, undo: handleUndo, redo: handleRedo, canUndo, canRedo } = useHistory<HistoryEntry>(
+  const { set: pushHistory, undo: handleUndo, redo: handleRedo, jumpTo: handleJumpTo, canUndo, canRedo, entries: historyEntries, index: historyIndex } = useHistory<HistoryEntry>(
     { points, fingerHoles, interiorRings: currentRings },
-    historyOnChange
+    historyOnChange,
+    MAX_HISTORY,
+    initialHistory,
+    initialHistoryIndex,
   )
+
+  // notify parent of history changes so they can be persisted
+  useEffect(() => {
+    onHistoryChange?.(historyEntries, historyIndex)
+  }, [historyEntries, historyIndex, onHistoryChange])
 
   // local drag state: renders locally during drag, flushes to parent on mouseup
   const [dragPoints, setDragPoints] = useState<Point[] | null>(null)
@@ -994,6 +1006,17 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           Fit
         </button>
       </div>
+
+      {/* history timeline */}
+      <HistoryTimeline
+        entries={historyEntries}
+        index={historyIndex}
+        onJumpTo={handleJumpTo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+      />
     </div>
   )
 }

@@ -227,6 +227,7 @@ export async function updateTool(
     project_ids?: string[]
     review_status?: string | null
     needs_cleanup?: boolean
+    history?: object[]
   }
 ): Promise<void> {
   await fetchApi(`/api/tools/${toolId}`, {

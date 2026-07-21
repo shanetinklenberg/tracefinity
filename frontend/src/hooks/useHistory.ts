@@ -4,16 +4,30 @@ import { MAX_HISTORY } from '@/lib/constants'
 export function useHistory<T>(
   initial: T,
   onChange: (value: T) => void,
-  maxEntries: number = MAX_HISTORY
+  maxEntries: number = MAX_HISTORY,
+  initialEntries?: T[],
+  initialIndex?: number,
 ): {
   set: (value: T) => void
   undo: () => void
   redo: () => void
+  jumpTo: (i: number) => void
   canUndo: boolean
   canRedo: boolean
+  entries: T[]
+  index: number
 } {
-  const [entries, setEntries] = useState<T[]>(() => [JSON.parse(JSON.stringify(initial))])
-  const [index, setIndex] = useState(0)
+  const [entries, setEntries] = useState<T[]>(() => {
+    if (initialEntries && initialEntries.length > 0) {
+      return initialEntries.map(e => JSON.parse(JSON.stringify(e)))
+    }
+    return [JSON.parse(JSON.stringify(initial))]
+  })
+  const [index, setIndex] = useState(
+    initialIndex !== undefined && initialEntries && initialIndex < initialEntries.length
+      ? initialIndex
+      : 0,
+  )
   const isUndoRedoRef = useRef(false)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -51,6 +65,13 @@ export function useHistory<T>(
     onChangeRef.current(JSON.parse(JSON.stringify(entries[newIdx])))
   }, [canRedo, index, entries])
 
+  const jumpTo = useCallback((i: number) => {
+    if (i < 0 || i >= entries.length) return
+    isUndoRedoRef.current = true
+    setIndex(i)
+    onChangeRef.current(JSON.parse(JSON.stringify(entries[i])))
+  }, [entries])
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
@@ -63,5 +84,5 @@ export function useHistory<T>(
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [undo, redo])
 
-  return { set, undo, redo, canUndo, canRedo }
+  return { set, undo, redo, jumpTo, canUndo, canRedo, entries, index }
 }

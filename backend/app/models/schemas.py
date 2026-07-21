@@ -300,6 +300,7 @@ class Tool(BaseModel):
     created_at: str | None = None
     webhook_url: str | None = None
     webhook_metadata: dict[str, Any] | None = None
+    history: list[dict[str, Any]] = []  # serialised undo-history snapshots
 
 
 class ToolDetailResponse(Tool):
@@ -340,6 +341,7 @@ class ToolUpdateRequest(BaseModel):
     project_ids: list[str] | None = None
     review_status: str | None = None
     needs_cleanup: bool | None = None
+    history: list[dict[str, Any]] | None = None
 
 
 class ToolListResponse(BaseModel):

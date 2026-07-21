@@ -157,6 +157,7 @@ export interface Tool {
   review_status: string | null
   needs_cleanup: boolean
   created_at: string | null
+  history?: object[]
 }
 
 export type AffineMatrix = [number, number, number, number, number, number]

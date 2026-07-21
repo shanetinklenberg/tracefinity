@@ -25,6 +25,8 @@ export default function ToolPage() {
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [autoRotating, setAutoRotating] = useState(false)
+  const [history, setHistory] = useState<object[]>([])
+  const [historyIdx, setHistoryIdx] = useState(0)
   const [showSourceImage, setShowSourceImage] = useState(false)
   const [sourceImageOpacity, setSourceImageOpacity] = useState(0.45)
 
@@ -53,6 +55,10 @@ export default function ToolPage() {
         setTool(t)
         setProjects(p)
         setName(t.name)
+        if (t.history && t.history.length > 0) {
+          setHistory(t.history)
+          setHistoryIdx(t.history.length - 1)
+        }
       } catch {
         setError('Tool not found')
       } finally {
@@ -72,10 +78,11 @@ export default function ToolPage() {
         interior_rings: tool.interior_rings,
         smoothed: tool.smoothed,
         smooth_level: tool.smooth_level,
+        history: history,
         ...(tool.image_context ? { source_image_transform: tool.image_context.transform } : {}),
       })
     },
-    [tool, name, toolId],
+    [tool, name, toolId, history],
     150,
     { skipInitial: true }
   )
@@ -226,6 +233,12 @@ export default function ToolPage() {
         onInteriorRingsChange={handleInteriorRingsChange}
         onAutoRotate={handleAutoRotate}
         autoRotating={autoRotating}
+        initialHistory={history as any[]}
+        initialHistoryIndex={historyIdx}
+        onHistoryChange={(entries, idx) => {
+          setHistory(entries)
+          setHistoryIdx(idx)
+        }}
       />
     </div>
   )

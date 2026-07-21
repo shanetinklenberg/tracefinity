@@ -1313,6 +1313,8 @@ async def update_tool(request: Request, tool_id: str, req: ToolUpdateRequest, us
         tool.review_status = req.review_status
     if req.needs_cleanup is not None:
         tool.needs_cleanup = req.needs_cleanup
+    if req.history is not None:
+        tool.history = req.history
     user_tools.set(tool_id, tool)
     return StatusResponse(status="ok")
 
