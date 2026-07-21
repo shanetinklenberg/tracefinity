@@ -9,7 +9,7 @@ import { ToolBrowser } from '@/components/ToolBrowser'
 import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinStepUrl, getBinTextStlUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
 import { getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
 import type { BinConfig, BinData, PlacedTool, TextLabel } from '@/types'
-import { Download, Loader2, Package, ChevronDown, Check, ExternalLink, Trash2, RotateCw, Copy } from 'lucide-react'
+import { Download, Loader2, Package, ChevronDown, Check, ExternalLink, Trash2, RotateCcw, Copy } from 'lucide-react'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { Alert } from '@/components/Alert'
 import { ContextMenu } from '@/components/ContextMenu'
@@ -373,18 +373,18 @@ export default function BinPage() {
     }
   }, [placedTools, router, projectSource])
 
-  const handleRotateTool90 = useCallback((toolId: string) => {
+  const handleResetRotation = useCallback((toolId: string) => {
     setPlacedTools(prev =>
       prev.map(tool => {
-        if (tool.id !== toolId) return tool
+        if (tool.id !== toolId || !tool.rotation) return tool
         const cx = tool.points.reduce((s, p) => s + p.x, 0) / tool.points.length
         const cy = tool.points.reduce((s, p) => s + p.y, 0) / tool.points.length
-        const rad = Math.PI / 2
+        const rad = -(tool.rotation * Math.PI) / 180
         const cos = Math.cos(rad)
         const sin = Math.sin(rad)
         return {
           ...tool,
-          rotation: ((tool.rotation || 0) + 90) % 360,
+          rotation: 0,
           points: tool.points.map(p => {
             const dx = p.x - cx; const dy = p.y - cy
             return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
@@ -771,9 +771,9 @@ export default function BinPage() {
               onClick: () => handleGoToTool(contextMenu.toolId),
             },
             {
-              label: 'Rotate 90°',
-              icon: <RotateCw className="w-3.5 h-3.5" />,
-              onClick: () => handleRotateTool90(contextMenu.toolId),
+              label: 'Reset rotation',
+              icon: <RotateCcw className="w-3.5 h-3.5" />,
+              onClick: () => handleResetRotation(contextMenu.toolId),
             },
             {
               label: 'Duplicate',
