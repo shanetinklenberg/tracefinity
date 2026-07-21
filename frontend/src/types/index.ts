@@ -102,6 +102,7 @@ export interface GenerateResponse {
   split_count?: number
   zip_url?: string | null
   insert_stl_url?: string | null
+  text_stl_url?: string | null
   warning?: string | null
 }
 

@@ -1,4 +1,5 @@
 """CadQuery + cq-gridfinity bin generator."""
+import glob
 import logging
 import math
 import os
@@ -15,6 +16,34 @@ from app.services.polygon_scaler import ScaledPolygon
 from app.services.stl_generator_base import BinGenerator, GeneratorCapability
 
 logger = logging.getLogger(__name__)
+
+
+def _find_font() -> str | None:
+    """Discover a TrueType font usable by CadQuery's text() method.
+
+    CadQuery 2.x relies on FreeType and needs an explicit fontPath when
+    FontConfig isn't installed (common in slim Docker images).
+    """
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    # fallback: search inside well-known python packages
+    for pattern in [
+        "/usr/local/lib/python*/site-packages/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf",
+        "/usr/local/lib/python*/site-packages/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf",
+    ]:
+        for path in sorted(glob.glob(pattern)):
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+FONT_PATH = _find_font()
 
 GF_GRID = 42.0
 GF_HEIGHT_UNIT = 7.0
@@ -166,6 +195,9 @@ class CQGridfinityGenerator(BinGenerator):
         out_wp = cq.Workplane().add(bin_solid)
         if text_body is not None:
             cq_exporters.export(cq.Workplane().add(bin_solid).add(text_body), output_path)
+            # also export text alone for multi-color printing
+            text_stl_path = output_path.replace(".stl", "_text.stl")
+            cq_exporters.export(cq.Workplane().add(text_body), text_stl_path)
         else:
             cq_exporters.export(out_wp, output_path)
         logger.info("export_stl: %.2fs", time.monotonic() - t0)
@@ -506,7 +538,13 @@ class CQGridfinityGenerator(BinGenerator):
 
                 text_solid = (
                     cq.Workplane("XY")
-                    .text(tl.text, tl.font_size, extrude_dist, cut=False, combine=False)
+                    .text(
+                        tl.text,
+                        tl.font_size,
+                        extrude_dist,
+                        combine=False,
+                        fontPath=FONT_PATH,
+                    )
                     .val()
                 )
                 if tl.rotation != 0:

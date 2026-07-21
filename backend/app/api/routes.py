@@ -463,6 +463,7 @@ def _run_generate(
             f"/storage/{user_id}/outputs/{entity_id}_insert.stl"
             if insert_path.exists() else None
         )
+        text_path = user_path / "outputs" / f"{entity_id}_text.stl"
         cached_warning = None
         if getattr(gen_req, 'insert_enabled', False) and not insert_path.exists():
             cached_warning = "Insert generation failed. Try re-tracing the tools or adjusting their placement."
@@ -474,6 +475,7 @@ def _run_generate(
             split_count=max(1, len(stl_urls)),
             zip_url=f"/storage/{user_id}/outputs/{entity_id}_parts.zip" if zip_path.exists() else None,
             insert_stl_url=insert_stl_url,
+            text_stl_url=f"/storage/{user_id}/outputs/{entity_id}_text.stl" if text_path.exists() else None,
             warning=cached_warning,
         )
 
@@ -533,6 +535,8 @@ def _run_generate(
     if threemf_path.exists():
         threemf_url = f"/storage/{user_id}/outputs/{entity_id}.3mf"
 
+    text_stl_path = user_path / "outputs" / f"{entity_id}_text.stl"
+
     return GenerateResponse(
         stl_url=f"/storage/{user_id}/outputs/{entity_id}.stl",
         stl_urls=stl_urls,
@@ -541,6 +545,7 @@ def _run_generate(
         split_count=max(1, len(stl_urls)),
         zip_url=zip_url,
         insert_stl_url=insert_stl_url,
+        text_stl_url=f"/storage/{user_id}/outputs/{entity_id}_text.stl" if text_stl_path.exists() else None,
         warning=warning,
     )
 

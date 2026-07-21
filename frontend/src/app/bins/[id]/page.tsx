@@ -6,10 +6,10 @@ import { BinEditor } from '@/components/BinEditor'
 import { BinConfigurator, calcMaxCutoutDepth } from '@/components/BinConfigurator'
 import { BinPreview3D } from '@/components/BinPreview3D'
 import { ToolBrowser } from '@/components/ToolBrowser'
-import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinStepUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
+import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinStepUrl, getBinTextStlUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
 import { getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
 import type { BinConfig, BinData, PlacedTool, TextLabel } from '@/types'
-import { Download, Loader2, Package, ChevronDown, Check } from 'lucide-react'
+import { Download, Loader2, Package, ChevronDown, Check, ExternalLink } from 'lucide-react'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { Alert } from '@/components/Alert'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
@@ -41,6 +41,7 @@ export default function BinPage() {
   const [stepUrl, setStepUrl] = useState<string | null>(null)
   const [zipUrl, setZipUrl] = useState<string | null>(null)
   const [insertStlUrl, setInsertStlUrl] = useState<string | null>(null)
+  const [textStlUrl, setTextStlUrl] = useState<string | null>(null)
   const [splitCount, setSplitCount] = useState(1)
   const [stlVersion, setStlVersion] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -135,6 +136,7 @@ export default function BinPage() {
     setStepUrl(null)
     setZipUrl(null)
     setInsertStlUrl(null)
+    setTextStlUrl(null)
 
     const controller = new AbortController()
     abortRef.current = controller
@@ -147,6 +149,7 @@ export default function BinPage() {
       setStepUrl(result.step_url ? getImageUrl(result.step_url) : null)
       setZipUrl(result.zip_url ? getImageUrl(result.zip_url) : null)
       setInsertStlUrl(result.insert_stl_url ? getImageUrl(result.insert_stl_url) : null)
+      setTextStlUrl(result.text_stl_url ? getImageUrl(result.text_stl_url) : null)
       setSplitCount(result.split_count || 1)
       setStlVersion(v => v + 1)
       setWarning(result.warning || null)
@@ -323,6 +326,21 @@ export default function BinPage() {
     window.open(getBinStepUrl(binId), '_blank')
   }
 
+  function handleDownloadTextStl() {
+    window.open(getBinTextStlUrl(binId), '_blank')
+  }
+
+  function handleOpenInSlicer(scheme: string) {
+    let stlDownloadUrl = getBinStlUrl(binId)
+    // slicer needs an absolute URL; the API_URL may be relative (e.g. in Docker)
+    if (stlDownloadUrl.startsWith('/')) {
+      stlDownloadUrl = window.location.origin + stlDownloadUrl
+    }
+    const uri = `${scheme}://open?file=${encodeURIComponent(stlDownloadUrl)}`
+    window.location.href = uri
+    setExportOpen(false)
+  }
+
   function showDefaultsStatus(message: string) {
     if (defaultsStatusTimeoutRef.current) clearTimeout(defaultsStatusTimeoutRef.current)
     setDefaultsStatus(message)
@@ -365,7 +383,7 @@ export default function BinPage() {
   const binW = config.grid_x * GRID_UNIT
   const binH = config.grid_y * GRID_UNIT
   const effectiveRimUnits = config.stacking_lip ? config.rim_units : 0
-  const hasExports = stlUrl || zipUrl || threemfUrl || stepUrl || insertStlUrl
+  const hasExports = stlUrl || zipUrl || threemfUrl || stepUrl || insertStlUrl || textStlUrl
 
   return (
     <div className="h-[calc(100vh-44px)] flex">
@@ -473,6 +491,15 @@ export default function BinPage() {
                       Insert STL
                     </button>
                   )}
+                  {textStlUrl && (
+                    <button
+                      onClick={() => { handleDownloadTextStl(); setExportOpen(false) }}
+                      className="w-full text-left px-3 py-1.5 text-[11px] text-text-secondary hover:bg-glass-hover hover:text-text-primary transition-colors cursor-pointer flex items-center gap-2"
+                    >
+                      <Package className="w-3 h-3" />
+                      Text STL (multi-color)
+                    </button>
+                  )}
                   {stepUrl && (
                     <button
                       onClick={() => { handleDownloadStep(); setExportOpen(false) }}
@@ -481,6 +508,32 @@ export default function BinPage() {
                       <Package className="w-3 h-3" />
                       STEP
                     </button>
+                  )}
+                  {stlUrl && (
+                    <>
+                      <div className="border-t border-border my-1" />
+                      <button
+                        onClick={() => handleOpenInSlicer('orcaslicer')}
+                        className="w-full text-left px-3 py-1.5 text-[11px] text-text-secondary hover:bg-glass-hover hover:text-text-primary transition-colors cursor-pointer flex items-center gap-2"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Open in OrcaSlicer
+                      </button>
+                      <button
+                        onClick={() => handleOpenInSlicer('prusaslicer')}
+                        className="w-full text-left px-3 py-1.5 text-[11px] text-text-secondary hover:bg-glass-hover hover:text-text-primary transition-colors cursor-pointer flex items-center gap-2"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Open in PrusaSlicer
+                      </button>
+                      <button
+                        onClick={() => handleOpenInSlicer('bambustudioopen')}
+                        className="w-full text-left px-3 py-1.5 text-[11px] text-text-secondary hover:bg-glass-hover hover:text-text-primary transition-colors cursor-pointer flex items-center gap-2"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Open in Bambu Studio
+                      </button>
+                    </>
                   )}
                 </div>
               )}

@@ -415,3 +415,7 @@ export function getBinInsertUrl(binId: string): string {
 export function getBinStepUrl(binId: string): string {
   return `${API_URL}/api/files/bins/${binId}/bin.step`
 }
+
+export function getBinTextStlUrl(binId: string): string {
+  return `${API_URL}/api/files/bins/${binId}/bin_text.stl`
+}
