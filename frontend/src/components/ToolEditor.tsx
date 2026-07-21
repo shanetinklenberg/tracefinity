@@ -421,6 +421,19 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     }
   }, [pushHistory, onInteriorRingsChange])
 
+  const handleRotateAbsolute = useCallback((degrees: number) => {
+    rotateAll(degrees)
+  }, [rotateAll])
+
+  const handleSetAxisPosition = useCallback((pos: number) => {
+    const current = axisRef.current
+    if (!current) return
+    const axis: SymmetryAxis = { ...current, pos }
+    if (applySymmetrizeRef.current(axis, keepSideRef.current)) {
+      setSymmetryAxis(axis)
+    }
+  }, [])
+
   const handleRotatePolygonMouseDown = (e: React.MouseEvent) => {
     e.stopPropagation()
     const pos = screenToMm(e.clientX, e.clientY)
@@ -885,6 +898,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           onAutoRotate={handleAutoRotateWrapped}
           autoRotating={autoRotating}
           hasInteriorRings={currentRings.length > 0}
+          onRotateAbsolute={handleRotateAbsolute}
+          mirrorAxisPosition={symmetryAxis?.pos}
+          onSetAxisPosition={mirrorMode ? handleSetAxisPosition : undefined}
         />
         </div>
       </div>

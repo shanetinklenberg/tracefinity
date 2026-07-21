@@ -54,6 +54,9 @@ interface Props {
   onAutoRotate?: () => void
   autoRotating?: boolean
   hasInteriorRings: boolean
+  onRotateAbsolute?: (degrees: number) => void
+  mirrorAxisPosition?: number
+  onSetAxisPosition?: (pos: number) => void
 }
 
 export function ToolEditorToolbar({
@@ -67,6 +70,7 @@ export function ToolEditorToolbar({
   isCutoutMode, cutoutModeIcon, cutoutModeLabel,
   selection, selectedHole, handleDeleteHole,
   displayPointsCount, rotateAll, flipAll, onAutoRotate, autoRotating, hasInteriorRings,
+  onRotateAbsolute, mirrorAxisPosition, onSetAxisPosition,
 }: Props) {
   return (
     <>
@@ -190,6 +194,18 @@ export function ToolEditorToolbar({
           >
             <FlipVertical2 className="w-3.5 h-3.5" />
           </button>
+          {onRotateAbsolute && (
+            <div className="flex items-center gap-0.5">
+              <NumericInput
+                value={0}
+                onChange={onRotateAbsolute}
+                className="w-11 px-1 py-0.5 bg-elevated border border-border-subtle rounded-[6px] text-text-primary text-[10px] text-center outline-none focus:border-accent"
+                min={-360} max={360} step={1}
+                title="Rotate (degrees)"
+              />
+              <span className="text-[10px]">°</span>
+            </div>
+          )}
           {onAutoRotate && (
             <button
               onClick={onAutoRotate}
@@ -262,6 +278,18 @@ export function ToolEditorToolbar({
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
             </button>
+            {onSetAxisPosition && mirrorAxisPosition !== undefined && (
+              <div className="flex items-center gap-0.5 text-[10px] text-text-muted">
+                <span>Pos</span>
+                <NumericInput
+                  value={mirrorAxisPosition}
+                  onChange={onSetAxisPosition}
+                  className="w-14 px-1 py-1 bg-elevated border border-border-subtle rounded-[6px] text-text-primary text-[10px] text-center outline-none focus:border-accent"
+                  min={0} max={500} step={0.5}
+                  title="Mirror axis position (mm)"
+                />
+              </div>
+            )}
           </>
         )}
 

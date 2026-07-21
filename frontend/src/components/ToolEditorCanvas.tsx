@@ -290,6 +290,50 @@ export function ToolEditorCanvas({
                     </g>
                   )
                 })}
+
+                {/* rotation ring + grab handle */}
+                {(() => {
+                  const cxMm = displayPoints.reduce((s, p) => s + p.x, 0) / displayPoints.length
+                  const cyMm = displayPoints.reduce((s, p) => s + p.y, 0) / displayPoints.length
+                  const cx = cxMm * DISPLAY_SCALE
+                  const cy = cyMm * DISPLAY_SCALE
+                  const bbW = (bMaxX - bMinX) * DISPLAY_SCALE
+                  const bbH = (bMaxY - bMinY) * DISPLAY_SCALE
+                  const ringR = Math.sqrt(bbW * bbW + bbH * bbH) / 2 + 12 * DISPLAY_SCALE
+                  // handle at 12 o'clock position
+                  const hx = cx
+                  const hy = cy - ringR
+                  const dotR = 10 * s
+                  return (
+                    <g>
+                      <circle
+                        cx={cx} cy={cy} r={ringR}
+                        fill="none" stroke="rgba(90, 180, 222, 0.2)" strokeWidth={1}
+                        strokeDasharray={`${6 * s},${6 * s}`}
+                        className="pointer-events-none"
+                      />
+                      <line
+                        x1={cx} y1={cy} x2={hx} y2={hy}
+                        stroke="rgba(90, 180, 222, 0.35)" strokeWidth={1}
+                        className="pointer-events-none"
+                      />
+                      <circle
+                        cx={hx} cy={hy} r={dotR}
+                        fill="rgba(90, 180, 222, 0.9)" stroke="rgba(148, 163, 184, 0.8)" strokeWidth={1.5 * s}
+                        className="cursor-rotate"
+                        onMouseDown={handleRotatePolygonMouseDown}
+                        onClick={stopClick}
+                      />
+                      <circle
+                        cx={hx} cy={hy} r={dotR * 2}
+                        fill="transparent"
+                        className="cursor-rotate"
+                        onMouseDown={handleRotatePolygonMouseDown}
+                        onClick={stopClick}
+                      />
+                    </g>
+                  )
+                })()}
               </g>
             )
           })()}
