@@ -148,48 +148,53 @@ export function ToolEditorCanvas({
             strokeWidth={(sourceImage ? 2.5 : 2) / zoom}
           />
 
-          {/* symmetry axis — prominent line with grab handles at both ends */}
-          {symmetryAxis && (() => {
+          {/* symmetry axis — line segment spanning the tool profile */}
+          {symmetryAxis && displayPoints.length > 0 && (() => {
             const ds = DISPLAY_SCALE
             const vertical = symmetryAxis.orientation === 'vertical'
             const pos = symmetryAxis.pos * ds
-            const x1 = vertical ? pos : zvbX
-            const y1 = vertical ? zvbY : pos
-            const x2 = vertical ? pos : zvbX + zvbW
-            const y2 = vertical ? zvbY + zvbH : pos
-            const handleR = 11 / zoom
+            // compute the tool's bounding box so the axis line sits right
+            // on top of the profile instead of spanning the full viewport
+            let bbMinX = Infinity, bbMinY = Infinity, bbMaxX = -Infinity, bbMaxY = -Infinity
+            for (const p of displayPoints) {
+              bbMinX = Math.min(bbMinX, p.x); bbMinY = Math.min(bbMinY, p.y)
+              bbMaxX = Math.max(bbMaxX, p.x); bbMaxY = Math.max(bbMaxY, p.y)
+            }
+            const segStart = vertical ? bbMinY * ds : bbMinX * ds
+            const segEnd   = vertical ? bbMaxY * ds : bbMaxX * ds
+            const x1 = vertical ? pos : segStart
+            const y1 = vertical ? segStart : pos
+            const x2 = vertical ? pos : segEnd
+            const y2 = vertical ? segEnd : pos
+            const handleR = 10 / zoom
             const cursorClass = vertical ? 'cursor-ew-resize' : 'cursor-ns-resize'
-            // handle positions — one at each end of the line
-            const h1x = x1, h1y = y1
-            const h2x = x2, h2y = y2
             return (
               <g>
-                {/* thick semi-transparent hit line for easier grabbing */}
+                {/* wide transparent hit zone along the entire segment */}
                 <line
                   x1={x1} y1={y1} x2={x2} y2={y2}
-                  stroke="transparent" strokeWidth={20 / zoom}
+                  stroke="transparent" strokeWidth={22 / zoom}
                   className={cursorClass}
                   onMouseDown={onAxisMouseDown}
                   onClick={(e) => e.stopPropagation()}
                 />
-                {/* visible axis line */}
+                {/* visible axis segment */}
                 <line
                   x1={x1} y1={y1} x2={x2} y2={y2}
                   stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
                   strokeDasharray={`${10 / zoom},${6 / zoom}`}
                   className="pointer-events-none"
                 />
-                {/* grab handle at first end */}
+                {/* endpoint handles */}
                 <circle
-                  cx={h1x} cy={h1y} r={handleR}
+                  cx={x1} cy={y1} r={handleR}
                   fill="#0f172a" stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
                   className={cursorClass}
                   onMouseDown={onAxisMouseDown}
                   onClick={(e) => e.stopPropagation()}
                 />
-                {/* grab handle at second end */}
                 <circle
-                  cx={h2x} cy={h2y} r={handleR}
+                  cx={x2} cy={y2} r={handleR}
                   fill="#0f172a" stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
                   className={cursorClass}
                   onMouseDown={onAxisMouseDown}
