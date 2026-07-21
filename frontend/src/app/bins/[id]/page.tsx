@@ -366,6 +366,13 @@ export default function BinPage() {
     [],
   )
 
+  const handleGoToTool = useCallback((placedToolId: string) => {
+    const tool = placedTools.find(t => t.id === placedToolId)
+    if (tool) {
+      router.push(projectSource.scopedHref(`/tools/${tool.tool_id}`))
+    }
+  }, [placedTools, router, projectSource])
+
   const handleRotateTool90 = useCallback((toolId: string) => {
     setPlacedTools(prev =>
       prev.map(tool => {
@@ -758,6 +765,11 @@ export default function BinPage() {
           open={true}
           onClose={() => setContextMenu(null)}
           items={[
+            {
+              label: 'Go to tool',
+              icon: <ExternalLink className="w-3.5 h-3.5" />,
+              onClick: () => handleGoToTool(contextMenu.toolId),
+            },
             {
               label: 'Rotate 90°',
               icon: <RotateCw className="w-3.5 h-3.5" />,
