@@ -25,6 +25,9 @@ interface Props {
   smoothLevels?: Map<string, number>
   onSmoothLevelChange?: (toolId: string, level: number) => void
   onDraggingChange?: (dragging: boolean) => void
+  selectedToolId?: string | null
+  onSelectionChange?: (selection: Selection) => void
+  onToolContextMenu?: (toolId: string, e: React.MouseEvent) => void
 }
 
 type Tool = 'select' | 'text'
@@ -58,6 +61,9 @@ export function BinEditor({
   smoothLevels,
   onSmoothLevelChange,
   onDraggingChange,
+  selectedToolId,
+  onSelectionChange,
+  onToolContextMenu,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [selection, setSelection] = useState<Selection>(null)
@@ -82,6 +88,28 @@ export function BinEditor({
   useEffect(() => { onChangeRef.current = onPlacedToolsChange }, [onPlacedToolsChange])
   useEffect(() => { textLabelsRef.current = textLabels }, [textLabels])
   useEffect(() => { onTextLabelsChangeRef.current = onTextLabelsChange }, [onTextLabelsChange])
+
+  // selection bridging: parent <-> BinEditor
+  const selectionRef = useRef(selection)
+  useEffect(() => { selectionRef.current = selection }, [selection])
+
+  // external -> internal: sync selectedToolId prop into internal selection state,
+  // but only when the parent-driven value differs and we arenʼt mid-drag
+  useEffect(() => {
+    if (dragging) return
+    if (selectedToolId !== undefined) {
+      if (selectedToolId === null) {
+        if (selection?.type === 'tool') setSelection(null)
+      } else if (selection?.type !== 'tool' || selection.toolId !== selectedToolId) {
+        setSelection({ type: 'tool', toolId: selectedToolId })
+      }
+    }
+  }, [selectedToolId, dragging])
+
+  // internal -> external: emit selection changes to parent
+  useEffect(() => {
+    onSelectionChange?.(selection)
+  }, [selection, onSelectionChange])
 
   useEffect(() => { onDraggingChange?.(dragging !== null) }, [dragging, onDraggingChange])
 
@@ -649,6 +677,7 @@ export function BinEditor({
         onPendingTextChange={setPendingText}
         onPendingLabelKeyDown={handlePendingLabelKeyDown}
         onPendingLabelBlur={commitPendingLabel}
+        onToolContextMenu={onToolContextMenu}
         alignmentGuides={alignmentGuides}
       />
     </div>

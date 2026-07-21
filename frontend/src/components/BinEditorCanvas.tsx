@@ -46,6 +46,7 @@ interface Props {
   handleToolMouseDown: (toolId: string) => (e: React.MouseEvent) => void
   handleRotateMouseDown: (toolId: string) => (e: React.MouseEvent) => void
   handleLabelMouseDown: (labelId: string) => (e: React.MouseEvent) => void
+  onToolContextMenu?: (toolId: string, e: React.MouseEvent) => void
   handleLabelRotateMouseDown: (labelId: string) => (e: React.MouseEvent) => void
   handleLabelDoubleClick: (labelId: string) => (e: React.MouseEvent) => void
   onHoleClick: (toolId: string, holeId: string, e: React.MouseEvent) => void
@@ -86,6 +87,7 @@ export function BinEditorCanvas({
   handleOffset,
   pendingInputRef,
   editInputRef,
+  onToolContextMenu,
   handleToolMouseDown,
   handleRotateMouseDown,
   handleLabelMouseDown,
@@ -160,7 +162,14 @@ export function BinEditorCanvas({
             const isSelected = selection?.type === 'tool' && selection.toolId === tool.id
 
             return (
-              <g key={tool.id} onClick={stopClickUnlessText}>
+              <g
+                key={tool.id}
+                onClick={stopClickUnlessText}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  onToolContextMenu?.(tool.id, e)
+                }}
+              >
                 <path
                   d={pathData}
                   fillRule="evenodd"
@@ -170,6 +179,11 @@ export function BinEditorCanvas({
                   className={activeTool === 'text' ? 'cursor-crosshair' : 'cursor-move'}
                   onMouseDown={handleToolMouseDown(tool.id)}
                   onClick={stopClickUnlessText}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onToolContextMenu?.(tool.id, e)
+                  }}
                 />
 
                 <CutoutOverlay

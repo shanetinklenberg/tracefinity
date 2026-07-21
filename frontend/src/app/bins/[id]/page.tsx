@@ -9,9 +9,10 @@ import { ToolBrowser } from '@/components/ToolBrowser'
 import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinStepUrl, getBinTextStlUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
 import { getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
 import type { BinConfig, BinData, PlacedTool, TextLabel } from '@/types'
-import { Download, Loader2, Package, ChevronDown, Check, ExternalLink } from 'lucide-react'
+import { Download, Loader2, Package, ChevronDown, Check, ExternalLink, Trash2, RotateCw, Copy } from 'lucide-react'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { Alert } from '@/components/Alert'
+import { ContextMenu } from '@/components/ContextMenu'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { useProjectSource } from '@/hooks/useProjectSource'
 import { GRID_UNIT } from '@/lib/constants'
@@ -43,6 +44,8 @@ export default function BinPage() {
   const [insertStlUrl, setInsertStlUrl] = useState<string | null>(null)
   const [textStlUrl, setTextStlUrl] = useState<string | null>(null)
   const [splitCount, setSplitCount] = useState(1)
+  const [selectedToolId, setSelectedToolId] = useState<string | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; toolId: string } | null>(null)
   const [stlVersion, setStlVersion] = useState(0)
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
@@ -341,6 +344,84 @@ export default function BinPage() {
     setExportOpen(false)
   }
 
+  // ── selection / context menu ─────────────────────────────────────────────
+
+  const handleSelectionChange = useCallback(
+    (sel: { type: string; toolId?: string } | null) => {
+      if (sel?.type === 'tool' && sel.toolId) {
+        setSelectedToolId(sel.toolId)
+      } else {
+        setSelectedToolId(null)
+      }
+    },
+    [],
+  )
+
+  const handleToolContextMenu = useCallback(
+    (toolId: string, e: React.MouseEvent) => {
+      e.preventDefault()
+      setSelectedToolId(toolId)
+      setContextMenu({ x: e.clientX, y: e.clientY, toolId })
+    },
+    [],
+  )
+
+  const handleRotateTool90 = useCallback((toolId: string) => {
+    setPlacedTools(prev =>
+      prev.map(tool => {
+        if (tool.id !== toolId) return tool
+        const cx = tool.points.reduce((s, p) => s + p.x, 0) / tool.points.length
+        const cy = tool.points.reduce((s, p) => s + p.y, 0) / tool.points.length
+        const rad = Math.PI / 2
+        const cos = Math.cos(rad)
+        const sin = Math.sin(rad)
+        return {
+          ...tool,
+          rotation: ((tool.rotation || 0) + 90) % 360,
+          points: tool.points.map(p => {
+            const dx = p.x - cx; const dy = p.y - cy
+            return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
+          }),
+          finger_holes: tool.finger_holes.map(fh => {
+            const dx = fh.x - cx; const dy = fh.y - cy
+            return { ...fh, x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
+          }),
+          interior_rings: (tool.interior_rings ?? []).map(ring =>
+            ring.map(p => {
+              const dx = p.x - cx; const dy = p.y - cy
+              return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
+            }),
+          ),
+        }
+      }),
+    )
+  }, [])
+
+  const handleDuplicateTool = useCallback((toolId: string) => {
+    const tool = placedTools.find(t => t.id === toolId)
+    if (!tool) return
+    const offset = 10
+    const duplicate: PlacedTool = {
+      ...tool,
+      id: `pt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: tool.name,
+      points: tool.points.map(p => ({ x: p.x + offset, y: p.y + offset })),
+      finger_holes: tool.finger_holes.map(fh => ({ ...fh, x: fh.x + offset, y: fh.y + offset })),
+      interior_rings: (tool.interior_rings ?? []).map(ring =>
+        ring.map(p => ({ x: p.x + offset, y: p.y + offset })),
+      ),
+    }
+    setPlacedTools(prev => [...prev, duplicate])
+    setSelectedToolId(duplicate.id)
+  }, [placedTools])
+
+  const handleDeleteToolById = useCallback((toolId: string) => {
+    setPlacedTools(prev => prev.filter(t => t.id !== toolId))
+    setSelectedToolId(null)
+  }, [])
+
+  // ── defaults / misc ──────────────────────────────────────────────────────
+
   function showDefaultsStatus(message: string) {
     if (defaultsStatusTimeoutRef.current) clearTimeout(defaultsStatusTimeoutRef.current)
     setDefaultsStatus(message)
@@ -431,6 +512,40 @@ export default function BinPage() {
               <div className="flex justify-between"><span>Depth</span><span>{binH} mm</span></div>
               <div className="flex justify-between"><span>Height</span><span>{(config.height_units * 7 + 5 + effectiveRimUnits * 7 + (config.stacking_lip ? 4.4 : 0)).toFixed(1)} mm</span></div>
             </div>
+          </div>
+
+          {/* tool list */}
+          <div className="glass rounded-[10px] px-3 py-3">
+            <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-[1.5px] mb-2">
+              Tools ({placedTools.length})
+            </h3>
+            {placedTools.length === 0 ? (
+              <p className="text-[10px] text-text-muted">No tools placed yet</p>
+            ) : (
+              <div className="space-y-0.5 max-h-[300px] overflow-y-auto scrollbar-thin">
+                {placedTools.map(tool => (
+                  <div
+                    key={tool.id}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] transition-colors cursor-pointer group ${
+                      selectedToolId === tool.id
+                        ? 'bg-accent-muted text-accent'
+                        : 'text-text-secondary hover:bg-glass-hover hover:text-text-primary'
+                    }`}
+                    onClick={() => setSelectedToolId(tool.id)}
+                    onContextMenu={(e) => handleToolContextMenu(tool.id, e)}
+                  >
+                    <span className="truncate flex-1">{tool.name}</span>
+                    <button
+                      className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-text-muted hover:text-red-400 hover:bg-red-900/20 transition-all cursor-pointer flex-shrink-0"
+                      onClick={(e) => { e.stopPropagation(); handleDeleteToolById(tool.id) }}
+                      title="Remove tool"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -577,6 +692,9 @@ export default function BinPage() {
                 smoothLevels={smoothLevels}
                 onSmoothLevelChange={handleSmoothLevelChange}
                 onDraggingChange={setIsDragging}
+                selectedToolId={selectedToolId}
+                onSelectionChange={handleSelectionChange}
+                onToolContextMenu={handleToolContextMenu}
               />
             </div>
 
@@ -631,6 +749,34 @@ export default function BinPage() {
           </div>
         </div>
       </div>
+
+      {/* context menu */}
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          open={true}
+          onClose={() => setContextMenu(null)}
+          items={[
+            {
+              label: 'Rotate 90°',
+              icon: <RotateCw className="w-3.5 h-3.5" />,
+              onClick: () => handleRotateTool90(contextMenu.toolId),
+            },
+            {
+              label: 'Duplicate',
+              icon: <Copy className="w-3.5 h-3.5" />,
+              onClick: () => handleDuplicateTool(contextMenu.toolId),
+            },
+            {
+              label: 'Delete',
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              onClick: () => handleDeleteToolById(contextMenu.toolId),
+              destructive: true,
+            },
+          ]}
+        />
+      )}
     </div>
   )
 }
