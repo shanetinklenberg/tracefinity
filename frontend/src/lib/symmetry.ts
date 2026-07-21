@@ -131,51 +131,10 @@ function clipHalfPlane(poly: Point[], axis: SymmetryAxis, keep: KeepSide): Point
   return out
 }
 
-// ---- longest arc detection ----
-
-/** true when a point lies on the axis within tolerance */
-function isOnAxis(p: Point, axis: SymmetryAxis, tol: number = SEAM_EPS * 10): boolean {
-  return Math.abs(sideValue(p, axis)) < tol
-}
-
-function longestArc(clipped: Point[], axis: SymmetryAxis): Point[] | null {
-  const n = clipped.length
-  const seam = clipped.map(p => isOnAxis(p, axis))
-  const start = seam.indexOf(true)
-  if (start < 0) return null
-
-  let best: Point[] | null = null
-  let bestLen = -1
-  let i = start
-  do {
-    if (seam[i]) {
-      const arc: Point[] = [clipped[i]]
-      let j = (i + 1) % n
-      while (!seam[j] && j !== i) { arc.push(clipped[j]); j = (j + 1) % n }
-      arc.push(clipped[j])
-      if (arc.length > 2) {
-        let len = 0
-        for (let k = 1; k < arc.length; k++) {
-          len += Math.hypot(arc[k].x - arc[k - 1].x, arc[k].y - arc[k - 1].y)
-        }
-        if (len > bestLen) { bestLen = len; best = arc }
-      }
-    }
-    i = (i + 1) % n
-  } while (i !== start)
-
-  return best
-}
-
-function buildSymmetric(keptArc: Point[], axis: SymmetryAxis): Point[] {
-  const A = constrainToAxis(keptArc[0], axis)
-  const B = constrainToAxis(keptArc[keptArc.length - 1], axis)
-  const mids = keptArc.slice(1, -1)
-  const reflectedRev = mids.map(p => reflectPoint(p, axis)).reverse()
-  return [A, ...mids, B, ...reflectedRev]
-}
-
 // ---- main symmetrize ----
+// Simple robust approach: clip polygon to the kept half-plane, then mirror
+// the result and combine. No arc detection — works for any outline the axis
+// actually passes through.
 
 export function symmetrize(
   points: Point[],
@@ -185,19 +144,38 @@ export function symmetrize(
   newId: (seed: string) => string,
 ): SymmetrizeResult | null {
   if (points.length < 3) return null
-  // axis must have non-zero length
-  if (axisDir(axis).len2 < 1e-8) return null
+  const { len2 } = axisDir(axis)
+  if (len2 < 1e-8) return null
 
-  const clipped = clipHalfPlane(points, axis, keep)
-  if (clipped.length < 3) return null
+  // clip the original polygon to the kept half-plane
+  const kept = clipHalfPlane(points, axis, keep)
+  if (kept.length < 3) return null
 
-  let keptArc = longestArc(clipped, axis)
-  if (!keptArc) return null
+  // if the axis didn't actually intersect the polygon, bail
+  let hasBothSides = false
+  for (const p of points) {
+    const s = sideValue(p, axis)
+    if (keep === 'low' ? s > SEAM_EPS : s < -SEAM_EPS) { hasBothSides = true; break }
+  }
+  if (!hasBothSides) return null
 
-  let full = buildSymmetric(keptArc, axis)
+  // mirror the kept half (excluding the axis seam points which are already
+  // shared between the two halves)
+  const mirrored = kept.map(p => reflectPoint(p, axis))
+  mirrored.reverse()
+
+  // the symmetric polygon: kept half, then mirrored half (minus the duplicate
+  // seam points at the ends that connect the two halves)
+  const full = [...kept, ...mirrored.slice(1, -1)]
+
+  // if the winding flipped, reverse kept + mirror again
   if (Math.sign(signedArea(full)) !== Math.sign(signedArea(points))) {
-    keptArc = [...keptArc].reverse()
-    full = buildSymmetric(keptArc, axis)
+    const rkept = [...kept].reverse()
+    const rmirrored = rkept.map(p => reflectPoint(p, axis))
+    rmirrored.reverse()
+    const rfull = [...rkept, ...rmirrored.slice(1, -1)]
+    const holes = symmetrizeHoles(fingerHoles, axis, keep, newId)
+    return { points: rfull, fingerHoles: holes }
   }
 
   const holes = symmetrizeHoles(fingerHoles, axis, keep, newId)

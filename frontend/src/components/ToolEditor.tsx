@@ -292,7 +292,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     const hls = sourceHoles ?? holesRef.current
     const result = symmetrize(pts, hls, axis, keep, newHoleId)
     if (!result) {
-      setMirrorNote('Outline crosses the axis more than twice — can’t mirror cleanly here.')
+      setMirrorNote('Axis must pass through the outline — adjust the endpoints so the line crosses the tool.')
       return false
     }
     setMirrorNote(null)
