@@ -842,8 +842,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     : 'Cutout'
 
   return (
-    <div className="h-full w-full relative">
-      {/* canvas fills entire area */}
+    <div className="h-full w-full flex flex-col">
+      {/* canvas fills remaining vertical space */}
+      <div className="flex-1 min-h-0 relative">
       <ToolEditorCanvas
         svgRef={svgRef}
         zvbX={zvbX}
@@ -1007,7 +1008,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         </button>
       </div>
 
-      {/* history timeline */}
+      </div>
+
+      {/* history timeline — fixed bar at bottom */}
       <HistoryTimeline
         entries={historyEntries}
         index={historyIndex}
