@@ -13,13 +13,18 @@ import type { Point, FingerHole } from '@/types'
 // where A and B are the two seam points lying on the axis, k_i are the kept-side
 // vertices and r_i = reflect(k_i). With n = 2m + 2 total points, partner(i) =
 // (n - i) % n, an involution whose only fixed points are the seams at 0 and n/2.
+//
+// The mirror axis is defined by two arbitrary endpoints (x1,y1) and (x2,y2),
+// allowing any angle. The directed line from (x1,y1) to (x2,y2) determines which
+// side is "low" (left) and "high" (right) via the cross product.
 
-export type AxisOrientation = 'vertical' | 'horizontal'
-export type KeepSide = 'low' | 'high' // low = left/top, high = right/bottom
+export type KeepSide = 'low' | 'high' // low = left of directed line, high = right
 
 export interface SymmetryAxis {
-  orientation: AxisOrientation
-  pos: number // x for vertical, y for horizontal (mm)
+  x1: number // first endpoint (mm)
+  y1: number
+  x2: number // second endpoint (mm)
+  y2: number
 }
 
 export interface SymmetrizeResult {
@@ -27,36 +32,56 @@ export interface SymmetrizeResult {
   fingerHoles: FingerHole[]
 }
 
-const SEAM_EPS = 1e-4 // a point this close to the axis is treated as on it
-const HOLE_AXIS_TOL = 0.5 // mm; a hole centre this close to the axis is centred on it
+const SEAM_EPS = 1e-4
+const HOLE_AXIS_TOL = 0.5 // mm
 
-// signed distance from the axis: negative = low side, positive = high side
+// ---- line geometry helpers ----
+
+/** direction vector of the axis line */
+function axisDir(axis: SymmetryAxis): { dx: number; dy: number; len2: number } {
+  const dx = axis.x2 - axis.x1
+  const dy = axis.y2 - axis.y1
+  return { dx, dy, len2: dx * dx + dy * dy }
+}
+
+/**
+ * Signed distance-like value: cross(D, P - A).
+ * positive = left of directed line, negative = right, zero = on the line.
+ */
 function sideValue(p: Point, axis: SymmetryAxis): number {
-  return axis.orientation === 'vertical' ? p.x - axis.pos : p.y - axis.pos
+  const { dx, dy } = axisDir(axis)
+  return dx * (p.y - axis.y1) - dy * (p.x - axis.x1)
+}
+
+/** project point P onto the infinite line defined by the axis endpoints */
+function projectOntoLine(p: Point, axis: SymmetryAxis): Point {
+  const { dx, dy, len2 } = axisDir(axis)
+  if (len2 < 1e-12) return { x: axis.x1, y: axis.y1 } // degenerate
+  const t = ((p.x - axis.x1) * dx + (p.y - axis.y1) * dy) / len2
+  return { x: axis.x1 + t * dx, y: axis.y1 + t * dy }
 }
 
 export function reflectPoint(p: Point, axis: SymmetryAxis): Point {
-  return axis.orientation === 'vertical'
-    ? { x: 2 * axis.pos - p.x, y: p.y }
-    : { x: p.x, y: 2 * axis.pos - p.y }
+  const proj = projectOntoLine(p, axis)
+  return { x: 2 * proj.x - p.x, y: 2 * proj.y - p.y }
 }
 
-// pin the on-axis coordinate exactly to the axis, leaving the free axis untouched
 export function constrainToAxis(p: Point, axis: SymmetryAxis): Point {
-  return axis.orientation === 'vertical' ? { x: axis.pos, y: p.y } : { x: p.x, y: axis.pos }
+  return projectOntoLine(p, axis)
 }
 
-// mirror partner of vertex i in a canonical symmetric polygon of n points
 export function partnerIndex(i: number, n: number): number {
   return (n - i) % n
 }
 
-// reflect a finger hole across the axis (centre + orientation)
+/** reflect a finger hole across the axis */
 export function reflectHole(fh: FingerHole, axis: SymmetryAxis, id: string): FingerHole {
   const c = reflectPoint({ x: fh.x, y: fh.y }, axis)
   const rot = fh.rotation ?? 0
-  // reflection negates the orientation angle (matches the editor's flip convention)
-  const newRot = ((-rot % 360) + 360) % 360
+  // reflection negates orientation angle; also rotate by 2×axis angle so
+  // the hole's local coordinate system is correctly mirrored
+  const axisAngle = Math.atan2(axis.y2 - axis.y1, axis.x2 - axis.x1)
+  const newRot = ((-rot + 2 * axisAngle * (180 / Math.PI)) % 360 + 360) % 360
   return { ...fh, id, x: c.x, y: c.y, rotation: newRot }
 }
 
@@ -70,16 +95,25 @@ function signedArea(pts: Point[]): number {
   return a / 2
 }
 
-// Sutherland–Hodgman clip of a polygon to the kept half-plane.
+// ---- clipping ----
+
+/** Sutherland–Hodgman clip of poly to the kept half-plane */
 function clipHalfPlane(poly: Point[], axis: SymmetryAxis, keep: KeepSide): Point[] {
   const inside = (p: Point) =>
     keep === 'low' ? sideValue(p, axis) <= SEAM_EPS : sideValue(p, axis) >= -SEAM_EPS
+
+  // intersection of segment a→b with the axis line
   const intersect = (a: Point, b: Point): Point => {
-    const sa = sideValue(a, axis)
-    const sb = sideValue(b, axis)
-    const t = sa / (sa - sb)
+    const { dx, dy } = axisDir(axis)
+    // line-line intersection of axis with segment a→b
+    const x1 = axis.x1, y1 = axis.y1
+    const x2 = axis.x2, y2 = axis.y2
+    const denom = (x1 - x2) * (a.y - b.y) - (y1 - y2) * (a.x - b.x)
+    if (Math.abs(denom) < 1e-12) return a
+    const t = ((x1 - a.x) * (a.y - b.y) - (y1 - a.y) * (a.x - b.x)) / denom
     return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }
   }
+
   const out: Point[] = []
   const n = poly.length
   for (let i = 0; i < n; i++) {
@@ -97,25 +131,24 @@ function clipHalfPlane(poly: Point[], axis: SymmetryAxis, keep: KeepSide): Point
   return out
 }
 
-/**
- * From a half-plane-clipped polygon, return the longest arc of off-axis vertices
- * bounded by two seam (on-axis) points. This is the real body outline; the small
- * arcs are tracing noise where a jagged edge re-crosses the axis. Endpoints are
- * the two seam points (included). Returns null if there is no such arc.
- */
+// ---- longest arc detection ----
+
+/** true when a point lies on the axis within tolerance */
+function isOnAxis(p: Point, axis: SymmetryAxis, tol: number = SEAM_EPS * 10): boolean {
+  return Math.abs(sideValue(p, axis)) < tol
+}
+
 function longestArc(clipped: Point[], axis: SymmetryAxis): Point[] | null {
   const n = clipped.length
-  const isSeam = (p: Point) => Math.abs(sideValue(p, axis)) < SEAM_EPS * 10
-  const seam = clipped.map(isSeam)
+  const seam = clipped.map(p => isOnAxis(p, axis))
   const start = seam.indexOf(true)
-  if (start < 0) return null // axis doesn't intersect the kept outline
+  if (start < 0) return null
 
   let best: Point[] | null = null
   let bestLen = -1
   let i = start
   do {
     if (seam[i]) {
-      // collect the off-axis run that starts after seam i, up to the next seam
       const arc: Point[] = [clipped[i]]
       let j = (i + 1) % n
       while (!seam[j] && j !== i) { arc.push(clipped[j]); j = (j + 1) % n }
@@ -134,7 +167,6 @@ function longestArc(clipped: Point[], axis: SymmetryAxis): Point[] | null {
   return best
 }
 
-// build the canonical [A, mids, B, reflect(mids) reversed] loop from a kept arc
 function buildSymmetric(keptArc: Point[], axis: SymmetryAxis): Point[] {
   const A = constrainToAxis(keptArc[0], axis)
   const B = constrainToAxis(keptArc[keptArc.length - 1], axis)
@@ -143,18 +175,8 @@ function buildSymmetric(keptArc: Point[], axis: SymmetryAxis): Point[] {
   return [A, ...mids, B, ...reflectedRev]
 }
 
-/**
- * Mirror one half of the polygon onto the other, producing a perfectly
- * symmetric outline in canonical order (see module header). Finger holes on the
- * kept side are mirrored; holes on the axis are centred; holes on the discarded
- * side are dropped.
- *
- * Robust to noisy traced outlines: a jagged outline crosses the axis many times
- * near the top/bottom, so rather than requiring exactly two crossings we take the
- * single longest off-axis arc (the real body) and discard the small wiggles near
- * the seam. Returns null only when the axis doesn't actually pass through the
- * outline.
- */
+// ---- main symmetrize ----
+
 export function symmetrize(
   points: Point[],
   fingerHoles: FingerHole[],
@@ -163,6 +185,9 @@ export function symmetrize(
   newId: (seed: string) => string,
 ): SymmetrizeResult | null {
   if (points.length < 3) return null
+  // axis must have non-zero length
+  if (axisDir(axis).len2 < 1e-8) return null
+
   const clipped = clipHalfPlane(points, axis, keep)
   if (clipped.length < 3) return null
 
@@ -170,7 +195,6 @@ export function symmetrize(
   if (!keptArc) return null
 
   let full = buildSymmetric(keptArc, axis)
-  // preserve the original winding so downstream geometry stays valid
   if (Math.sign(signedArea(full)) !== Math.sign(signedArea(points))) {
     keptArc = [...keptArc].reverse()
     full = buildSymmetric(keptArc, axis)
@@ -195,16 +219,12 @@ function symmetrizeHoles(
       result.push(fh)
       result.push(reflectHole(fh, axis, newId(fh.id)))
     }
-    // holes on the discarded side are dropped (regenerated as mirrors of the kept side)
   }
   return result
 }
 
-/**
- * Insert a vertex on a clicked edge and its mirror on the partner edge, keeping
- * the canonical symmetric order intact. Walks the array once, emitting each
- * inserted point after its edge's start vertex (handles the wrap edge cleanly).
- */
+// ---- editing helpers ----
+
 export function insertMirroredVertex(
   points: Point[],
   edgeIdx: number,
@@ -217,7 +237,6 @@ export function insertMirroredVertex(
   const pA = partnerIndex(edgeIdx, n)
   const pB = partnerIndex(next, n)
 
-  // array-order start vertex of an adjacent pair (wrap edge starts at n-1)
   const edgeStart = (a: number, b: number) =>
     (a === n - 1 && b === 0) || (b === n - 1 && a === 0) ? n - 1 : Math.min(a, b)
 
@@ -233,11 +252,10 @@ export function insertMirroredVertex(
   return out
 }
 
-/** Remove a vertex and its mirror partner. Returns null if it can't (seam, or too few points). */
 export function deleteMirroredVertex(points: Point[], i: number): Point[] | null {
   const n = points.length
   const j = partnerIndex(i, n)
-  if (j === i) return null // seam point — removing it would break the structure
+  if (j === i) return null
   if (n - 2 < 4) return null
   const [hi, lo] = [i, j].sort((a, b) => b - a)
   const out = [...points]
@@ -246,7 +264,6 @@ export function deleteMirroredVertex(points: Point[], i: number): Point[] | null
   return out
 }
 
-/** Find the mirror partner of a hole by reflected-centre match, if any. */
 export function findHolePartner(
   fh: FingerHole,
   holes: FingerHole[],
@@ -256,7 +273,6 @@ export function findHolePartner(
   return holes.find(h => h.id !== fh.id && Math.hypot(h.x - t.x, h.y - t.y) < HOLE_AXIS_TOL)
 }
 
-/** True when a hole sits on the axis (no distinct mirror twin). */
 export function isHoleOnAxis(fh: FingerHole, axis: SymmetryAxis): boolean {
   return Math.abs(sideValue({ x: fh.x, y: fh.y }, axis)) < HOLE_AXIS_TOL
 }

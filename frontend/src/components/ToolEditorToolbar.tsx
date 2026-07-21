@@ -1,8 +1,8 @@
 'use client'
 
 import { ReactNode } from 'react'
-import { MousePointer2, Plus, Minus, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Fingerprint, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, Columns2, Rows2, ArrowLeftRight, Waypoints } from 'lucide-react'
-import type { AxisOrientation, KeepSide } from '@/lib/symmetry'
+import { MousePointer2, Plus, Minus, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Fingerprint, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, ArrowLeftRight, Waypoints } from 'lucide-react'
+import type { KeepSide } from '@/lib/symmetry'
 import type { FingerHole } from '@/types'
 import { SNAP_GRID_MIN, SNAP_GRID_MAX } from '@/lib/constants'
 import { NumericInput } from '@/components/NumericInput'
@@ -27,8 +27,6 @@ interface Props {
   setSnapGrid: (grid: number) => void
   mirrorMode: boolean
   toggleMirror: () => void
-  axisOrientation: AxisOrientation
-  setAxisOrientation: (o: AxisOrientation) => void
   keepSide: KeepSide
   flipKeepSide: () => void
   simplifyLevel: number
@@ -55,22 +53,20 @@ interface Props {
   autoRotating?: boolean
   hasInteriorRings: boolean
   onRotateAbsolute?: (degrees: number) => void
-  mirrorAxisPosition?: number
-  onSetAxisPosition?: (pos: number) => void
 }
 
 export function ToolEditorToolbar({
   editMode, setEditMode,
   smoothed, smoothLevel, onSmoothedChange, onSmoothLevelChange,
   snapEnabled, setSnapEnabled, snapGrid, setSnapGrid,
-  mirrorMode, toggleMirror, axisOrientation, setAxisOrientation, keepSide, flipKeepSide,
+  mirrorMode, toggleMirror, keepSide, flipKeepSide,
   simplifyLevel, onSimplifyPreview, onSimplifyCommit, simplifyDisabled, nodeCount,
   canUndo, canRedo, handleUndo, handleRedo,
   cutoutOpen, setCutoutOpen,
   isCutoutMode, cutoutModeIcon, cutoutModeLabel,
   selection, selectedHole, handleDeleteHole,
   displayPointsCount, rotateAll, flipAll, onAutoRotate, autoRotating, hasInteriorRings,
-  onRotateAbsolute, mirrorAxisPosition, onSetAxisPosition,
+  onRotateAbsolute,
 }: Props) {
   return (
     <>
@@ -255,41 +251,13 @@ export function ToolEditorToolbar({
         </button>
         {mirrorMode && (
           <>
-            <div className="flex items-center rounded-[7px] overflow-hidden border border-border-subtle">
-              <button
-                onClick={() => setAxisOrientation('vertical')}
-                className={`px-1.5 py-1 transition-colors ${axisOrientation === 'vertical' ? 'bg-accent-muted text-accent' : 'text-text-muted hover:text-text-secondary'}`}
-                title="Vertical axis (mirror left/right)"
-              >
-                <Columns2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setAxisOrientation('horizontal')}
-                className={`px-1.5 py-1 transition-colors ${axisOrientation === 'horizontal' ? 'bg-accent-muted text-accent' : 'text-text-muted hover:text-text-secondary'}`}
-                title="Horizontal axis (mirror top/bottom)"
-              >
-                <Rows2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
             <button
               onClick={flipKeepSide}
               className="px-1.5 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors hover:bg-border/50 text-text-secondary"
-              title={`Keep ${axisOrientation === 'vertical' ? (keepSide === 'low' ? 'left' : 'right') : (keepSide === 'low' ? 'top' : 'bottom')} half — click to swap`}
+              title="Swap which side of the axis is kept — click to flip"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
             </button>
-            {onSetAxisPosition && mirrorAxisPosition !== undefined && (
-              <div className="flex items-center gap-0.5 text-[10px] text-text-muted">
-                <span>Pos</span>
-                <NumericInput
-                  value={mirrorAxisPosition}
-                  onChange={onSetAxisPosition}
-                  className="w-14 px-1 py-1 bg-elevated border border-border-subtle rounded-[6px] text-text-primary text-[10px] text-center outline-none focus:border-accent"
-                  min={0} max={500} step={0.5}
-                  title="Mirror axis position (mm)"
-                />
-              </div>
-            )}
           </>
         )}
 

@@ -48,7 +48,7 @@ type DragState =
   | { type: 'rotate-hole'; holeId: string; centerX: number; centerY: number; startAngle: number; origRotation: number; mirrorId?: string }
   | { type: 'rotate-polygon'; centerX: number; centerY: number; startAngle: number; origPoints: Point[]; origHoles: FingerHole[]; origRings: Point[][] }
   | { type: 'pan'; startClientX: number; startClientY: number; origPanX: number; origPanY: number; svgScale: number }
-  | { type: 'axis' }
+  | { type: 'axis'; endpoint: 1 | 2 }
   | null
 
 interface HistoryEntry {
@@ -340,25 +340,19 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     }
     const pts = pointsRef.current
     if (pts.length < 3) return
-    // snapshot the original geometry so axis adjustments always
-    // symmetrize from a clean base, never from an already-mirrored result
+    // snapshot the original geometry before establishing symmetry
     preMirrorPointsRef.current = pts.map(p => ({ ...p }))
     preMirrorHolesRef.current = holesRef.current.map(fh => ({ ...fh }))
     const c = centroidOf(pts)
-    const axis: SymmetryAxis = { orientation: 'vertical', pos: c.x }
+    // default axis: vertical line through centroid, spanning the bounding box
+    let minY = Infinity, maxY = -Infinity
+    for (const p of pts) { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y) }
+    const axis: SymmetryAxis = { x1: c.x, y1: minY - 5, x2: c.x, y2: maxY + 5 }
     if (applySymmetrize(axis, keepSide)) {
       setSymmetryAxis(axis)
       setMirrorMode(true)
     }
   }, [mirrorMode, keepSide, applySymmetrize])
-
-  // re-mirror from the pre-mirror originals when the user changes orientation
-  const setAxisOrientation = useCallback((orientation: SymmetryAxis['orientation']) => {
-    const pts = preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : pointsRef.current
-    const c = centroidOf(pts)
-    const axis: SymmetryAxis = { orientation, pos: orientation === 'vertical' ? c.x : c.y }
-    if (applySymmetrize(axis, keepSide, preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined, preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined)) setSymmetryAxis(axis)
-  }, [keepSide, applySymmetrize])
 
   const flipKeepSide = useCallback(() => {
     const axis = axisRef.current
@@ -445,17 +439,6 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const handleRotateAbsolute = useCallback((degrees: number) => {
     rotateAll(degrees)
   }, [rotateAll])
-
-  const handleSetAxisPosition = useCallback((pos: number) => {
-    const current = axisRef.current
-    if (!current) return
-    const axis: SymmetryAxis = { ...current, pos }
-    const srcPts = preMirrorPointsRef.current.length > 0 ? preMirrorPointsRef.current : undefined
-    const srcHoles = preMirrorHolesRef.current.length > 0 ? preMirrorHolesRef.current : undefined
-    if (applySymmetrizeRef.current(axis, keepSideRef.current, srcPts, srcHoles)) {
-      setSymmetryAxis(axis)
-    }
-  }, [])
 
   const handleRotatePolygonMouseDown = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -715,7 +698,13 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       })
       setDragHoles(updated)
     } else if (dragging.type === 'axis') {
-      if (axis) setSymmetryAxis({ ...axis, pos: axis.orientation === 'vertical' ? pos.x : pos.y })
+      if (axis) {
+        if (dragging.endpoint === 1) {
+          setSymmetryAxis({ ...axis, x1: pos.x, y1: pos.y })
+        } else {
+          setSymmetryAxis({ ...axis, x2: pos.x, y2: pos.y })
+        }
+      }
     } else if (dragging.type === 'rotate-polygon') {
       const currentAngle = Math.atan2(pos.y - dragging.centerY, pos.x - dragging.centerX)
       const delta = currentAngle - dragging.startAngle
@@ -806,9 +795,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     setSelection(null)
   }
 
-  const handleAxisMouseDown = (e: React.MouseEvent) => {
+  const handleAxisEndpointMouseDown = (endpoint: 1 | 2) => (e: React.MouseEvent) => {
     e.stopPropagation()
-    setDragging({ type: 'axis' })
+    setDragging({ type: 'axis', endpoint })
   }
 
   const selectedHole = selection?.type === 'hole'
@@ -876,7 +865,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         showSourceImage={showSourceImage}
         sourceImageOpacity={sourceImageOpacity}
         symmetryAxis={mirrorMode ? symmetryAxis : null}
-        onAxisMouseDown={handleAxisMouseDown}
+        onAxisEndpointMouseDown={handleAxisEndpointMouseDown}
       />
 
       {/* floating toolbar: centred in the free space to the right of the
@@ -898,8 +887,6 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           setSnapGrid={setSnapGrid}
           mirrorMode={mirrorMode}
           toggleMirror={toggleMirror}
-          axisOrientation={symmetryAxis?.orientation ?? 'vertical'}
-          setAxisOrientation={setAxisOrientation}
           keepSide={keepSide}
           flipKeepSide={flipKeepSide}
           simplifyLevel={simplifyLevel}
@@ -926,8 +913,6 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           autoRotating={autoRotating}
           hasInteriorRings={currentRings.length > 0}
           onRotateAbsolute={handleRotateAbsolute}
-          mirrorAxisPosition={symmetryAxis?.pos}
-          onSetAxisPosition={mirrorMode ? handleSetAxisPosition : undefined}
         />
         </div>
       </div>

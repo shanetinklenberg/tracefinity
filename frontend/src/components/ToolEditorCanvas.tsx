@@ -52,7 +52,7 @@ interface Props {
 
   // symmetric editing
   symmetryAxis?: SymmetryAxis | null
-  onAxisMouseDown?: (e: React.MouseEvent) => void
+  onAxisEndpointMouseDown: (endpoint: 1 | 2) => (e: React.MouseEvent) => void
 }
 
 export function ToolEditorCanvas({
@@ -65,7 +65,7 @@ export function ToolEditorCanvas({
   displayHoles, handleHoleMouseDown, handleResizeMouseDown, handleHoleRotateMouseDown,
   handleRotatePolygonMouseDown, onRingClick,
   sourceImageContext, showSourceImage, sourceImageOpacity,
-  symmetryAxis, onAxisMouseDown,
+  symmetryAxis, onAxisEndpointMouseDown,
 }: Props) {
   const stopClick = (e: React.MouseEvent) => e.stopPropagation()
   const [hoveredRing, setHoveredRing] = useState<number | null>(null)
@@ -148,56 +148,37 @@ export function ToolEditorCanvas({
             strokeWidth={(sourceImage ? 2.5 : 2) / zoom}
           />
 
-          {/* symmetry axis — line segment spanning the tool profile */}
-          {symmetryAxis && displayPoints.length > 0 && (() => {
+          {/* symmetry axis — line segment between two draggable endpoints */}
+          {symmetryAxis && (() => {
             const ds = DISPLAY_SCALE
-            const vertical = symmetryAxis.orientation === 'vertical'
-            const pos = symmetryAxis.pos * ds
-            // compute the tool's bounding box so the axis line sits right
-            // on top of the profile instead of spanning the full viewport
-            let bbMinX = Infinity, bbMinY = Infinity, bbMaxX = -Infinity, bbMaxY = -Infinity
-            for (const p of displayPoints) {
-              bbMinX = Math.min(bbMinX, p.x); bbMinY = Math.min(bbMinY, p.y)
-              bbMaxX = Math.max(bbMaxX, p.x); bbMaxY = Math.max(bbMaxY, p.y)
-            }
-            const segStart = vertical ? bbMinY * ds : bbMinX * ds
-            const segEnd   = vertical ? bbMaxY * ds : bbMaxX * ds
-            const x1 = vertical ? pos : segStart
-            const y1 = vertical ? segStart : pos
-            const x2 = vertical ? pos : segEnd
-            const y2 = vertical ? segEnd : pos
+            const x1 = symmetryAxis.x1 * ds
+            const y1 = symmetryAxis.y1 * ds
+            const x2 = symmetryAxis.x2 * ds
+            const y2 = symmetryAxis.y2 * ds
             const handleR = 10 / zoom
-            const cursorClass = vertical ? 'cursor-ew-resize' : 'cursor-ns-resize'
             return (
               <g>
-                {/* wide transparent hit zone along the entire segment */}
-                <line
-                  x1={x1} y1={y1} x2={x2} y2={y2}
-                  stroke="transparent" strokeWidth={22 / zoom}
-                  className={cursorClass}
-                  onMouseDown={onAxisMouseDown}
-                  onClick={(e) => e.stopPropagation()}
-                />
-                {/* visible axis segment */}
+                {/* visible axis line */}
                 <line
                   x1={x1} y1={y1} x2={x2} y2={y2}
                   stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
                   strokeDasharray={`${10 / zoom},${6 / zoom}`}
                   className="pointer-events-none"
                 />
-                {/* endpoint handles */}
+                {/* endpoint 1 */}
                 <circle
                   cx={x1} cy={y1} r={handleR}
                   fill="#0f172a" stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
-                  className={cursorClass}
-                  onMouseDown={onAxisMouseDown}
+                  className="cursor-grab"
+                  onMouseDown={onAxisEndpointMouseDown(1)}
                   onClick={(e) => e.stopPropagation()}
                 />
+                {/* endpoint 2 */}
                 <circle
                   cx={x2} cy={y2} r={handleR}
                   fill="#0f172a" stroke="rgb(72, 168, 214)" strokeWidth={2.5 / zoom}
-                  className={cursorClass}
-                  onMouseDown={onAxisMouseDown}
+                  className="cursor-grab"
+                  onMouseDown={onAxisEndpointMouseDown(2)}
                   onClick={(e) => e.stopPropagation()}
                 />
               </g>
