@@ -5,6 +5,7 @@ import type { PlacedTool, TextLabel } from '@/types'
 import { polygonPathData, smoothPathData, simplifyPolygon, smoothEpsilon } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE } from '@/lib/constants'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
+import type { AlignmentGuide } from '@/lib/alignment'
 
 type Tool = 'select' | 'text'
 
@@ -57,6 +58,7 @@ interface Props {
   onPendingTextChange: (text: string) => void
   onPendingLabelKeyDown: (e: React.KeyboardEvent) => void
   onPendingLabelBlur: () => void
+  alignmentGuides?: AlignmentGuide[]
 }
 
 export function BinEditorCanvas({
@@ -99,6 +101,7 @@ export function BinEditorCanvas({
   onPendingTextChange,
   onPendingLabelKeyDown,
   onPendingLabelBlur,
+  alignmentGuides,
 }: Props) {
   return (
     <>
@@ -378,6 +381,36 @@ export function BinEditorCanvas({
               />
             </foreignObject>
           )}
+
+          {/* alignment guides */}
+          {alignmentGuides && alignmentGuides.map((guide, i) => {
+            if (guide.type === 'vertical') {
+              return (
+                <line
+                  key={`guide-${i}`}
+                  x1={guide.position * DISPLAY_SCALE}
+                  y1={guide.start * DISPLAY_SCALE}
+                  x2={guide.position * DISPLAY_SCALE}
+                  y2={guide.end * DISPLAY_SCALE}
+                  stroke="#f59e0b"
+                  strokeWidth={1.5}
+                  strokeDasharray="6,3"
+                />
+              )
+            }
+            return (
+              <line
+                key={`guide-${i}`}
+                x1={guide.start * DISPLAY_SCALE}
+                y1={guide.position * DISPLAY_SCALE}
+                x2={guide.end * DISPLAY_SCALE}
+                y2={guide.position * DISPLAY_SCALE}
+                stroke="#f59e0b"
+                strokeWidth={1.5}
+                strokeDasharray="6,3"
+              />
+            )
+          })}
         </svg>
       </div>
 

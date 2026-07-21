@@ -209,12 +209,13 @@ class CQGridfinityGenerator(BinGenerator):
             except Exception:
                 logger.warning("STEP export failed", exc_info=True)
 
-        if text_body is not None and threemf_path:
+        if threemf_path:
             try:
                 import trimesh
                 scene = trimesh.Scene()
                 scene.add_geometry(self._cq_to_trimesh(bin_solid), node_name="bin", geom_name="bin")
-                scene.add_geometry(self._cq_to_trimesh(text_body), node_name="text", geom_name="text")
+                if text_body is not None:
+                    scene.add_geometry(self._cq_to_trimesh(text_body), node_name="text", geom_name="text")
                 data = scene.export(file_type="3mf")
                 with open(threemf_path, "wb") as f:
                     f.write(data)

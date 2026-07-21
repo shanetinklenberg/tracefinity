@@ -6,6 +6,8 @@ import { snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE, SNAP_GRID } from '@/lib/constants'
 import { BinEditorToolbar } from '@/components/BinEditorToolbar'
 import { BinEditorCanvas } from '@/components/BinEditorCanvas'
+import { computeAlignmentSnap, getBoundingBox } from '@/lib/alignment'
+import type { AlignmentGuide } from '@/lib/alignment'
 
 interface Props {
   placedTools: PlacedTool[]
@@ -67,6 +69,7 @@ export function BinEditor({
   const [pendingText, setPendingText] = useState('')
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
+  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([])
   const pendingInputRef = useRef<HTMLInputElement>(null)
   const editInputRef = useRef<HTMLInputElement>(null)
   const rafRef = useRef<number | null>(null)
@@ -286,14 +289,43 @@ export function BinEditor({
       const onLabelsChange = onTextLabelsChangeRef.current
 
       if (dragging.type === 'tool') {
-        const origCenterX = dragging.origPoints.reduce((sum, p) => sum + p.x, 0) / dragging.origPoints.length
-        const origCenterY = dragging.origPoints.reduce((sum, p) => sum + p.y, 0) / dragging.origPoints.length
         const rawDx = pos.x - dragging.startX
         const rawDy = pos.y - dragging.startY
-        const newCenterX = snapToGrid(origCenterX + rawDx)
-        const newCenterY = snapToGrid(origCenterY + rawDy)
-        const dx = newCenterX - origCenterX
-        const dy = newCenterY - origCenterY
+
+        // build list of other tools' points (exclude the dragged tool)
+        const otherToolPointsList = currentTools
+          .filter(t => t.id !== dragging.toolId)
+          .map(t => t.points)
+
+        // include text labels as alignment targets
+        const labelBboxes = currentLabels.map(l => {
+          const estW = l.text.length * l.font_size * 0.6
+          const estH = l.font_size
+          return [
+            { x: l.x - estW / 2, y: l.y - estH / 2 },
+            { x: l.x + estW / 2, y: l.y - estH / 2 },
+            { x: l.x + estW / 2, y: l.y + estH / 2 },
+            { x: l.x - estW / 2, y: l.y + estH / 2 },
+          ]
+        })
+        otherToolPointsList.push(...labelBboxes)
+
+        const result = computeAlignmentSnap({
+          rawDx,
+          rawDy,
+          draggedToolOrigPoints: dragging.origPoints,
+          otherToolPointsList,
+          binWidthMm: gridX * GRID_UNIT,
+          binHeightMm: gridY * GRID_UNIT,
+          snapGrid,
+          snapEnabled,
+          threshold: 5,
+        })
+
+        setAlignmentGuides(result.guides)
+
+        const dx = result.dx
+        const dy = result.dy
         const updated = currentTools.map(tool => {
           if (tool.id !== dragging.toolId) return tool
           return {
@@ -347,10 +379,53 @@ export function BinEditor({
         })
         onChange(updated)
       } else if (dragging.type === 'label') {
-        const dx = pos.x - dragging.startX
-        const dy = pos.y - dragging.startY
-        const newX = snapToGrid(dragging.origX + dx)
-        const newY = snapToGrid(dragging.origY + dy)
+        const rawDx = pos.x - dragging.startX
+        const rawDy = pos.y - dragging.startY
+
+        // estimate the label's bounding box for alignment
+        const label = currentLabels.find(l => l.id === dragging.labelId)
+        const estW = label ? label.text.length * label.font_size * 0.6 : 20
+        const estH = label ? label.font_size : 5
+        const halfW = estW / 2
+        const halfH = estH / 2
+        const labelPoints = [
+          { x: dragging.origX - halfW, y: dragging.origY - halfH },
+          { x: dragging.origX + halfW, y: dragging.origY - halfH },
+          { x: dragging.origX + halfW, y: dragging.origY + halfH },
+          { x: dragging.origX - halfW, y: dragging.origY + halfH },
+        ]
+
+        const otherToolPointsList = currentTools.map(t => t.points)
+        const otherLabelsList = currentLabels
+          .filter(l => l.id !== dragging.labelId)
+          .map(l => {
+            const w = l.text.length * l.font_size * 0.6
+            const h = l.font_size
+            return [
+              { x: l.x - w / 2, y: l.y - h / 2 },
+              { x: l.x + w / 2, y: l.y - h / 2 },
+              { x: l.x + w / 2, y: l.y + h / 2 },
+              { x: l.x - w / 2, y: l.y + h / 2 },
+            ]
+          })
+        otherToolPointsList.push(...otherLabelsList)
+
+        const result = computeAlignmentSnap({
+          rawDx,
+          rawDy,
+          draggedToolOrigPoints: labelPoints,
+          otherToolPointsList,
+          binWidthMm: gridX * GRID_UNIT,
+          binHeightMm: gridY * GRID_UNIT,
+          snapGrid,
+          snapEnabled,
+          threshold: 5,
+        })
+
+        setAlignmentGuides(result.guides)
+
+        const newX = dragging.origX + result.dx
+        const newY = dragging.origY + result.dy
         // prevent straddling: label must stay in the same zone it started in
         const wasInCutout = isInsideCutout(dragging.origX, dragging.origY)
         const nowInCutout = isInsideCutout(newX, newY)
@@ -378,6 +453,7 @@ export function BinEditor({
       rafRef.current = null
     }
     setDragging(null)
+    setAlignmentGuides([])
   }, [])
 
   useEffect(() => {
@@ -573,6 +649,7 @@ export function BinEditor({
         onPendingTextChange={setPendingText}
         onPendingLabelKeyDown={handlePendingLabelKeyDown}
         onPendingLabelBlur={commitPendingLabel}
+        alignmentGuides={alignmentGuides}
       />
     </div>
   )
