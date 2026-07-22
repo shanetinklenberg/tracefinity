@@ -98,8 +98,8 @@ class BinParams(BaseModel):
     @field_validator("grid_x", "grid_y")
     @classmethod
     def validate_grid(cls, v: int) -> int:
-        if v < 1 or v > 10:
-            raise ValueError("grid size must be between 1 and 10")
+        if v < 1 or v > 50:
+            raise ValueError("grid size must be between 1 and 50")
         return v
 
     @field_validator("height_units")

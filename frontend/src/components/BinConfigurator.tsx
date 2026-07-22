@@ -152,7 +152,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
         help="Bin width in gridfinity units. Each unit is 42mm."
         value={config.grid_x}
         min={1}
-        max={10}
+        max={50}
         unit="u"
         onChange={(v) => update({ grid_x: v })}
         disabled={autoSize}
@@ -163,7 +163,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
         help="Bin depth in gridfinity units. Each unit is 42mm."
         value={config.grid_y}
         min={1}
-        max={10}
+        max={50}
         unit="u"
         onChange={(v) => update({ grid_y: v })}
         disabled={autoSize}

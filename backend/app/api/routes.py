@@ -404,8 +404,8 @@ def _build_bin_from_tools(
 
         grid_x = max(1, int((needed_w + GF_GRID - 1) // GF_GRID))
         grid_y = max(1, int((needed_h + GF_GRID - 1) // GF_GRID))
-        bc.grid_x = min(grid_x, 10)
-        bc.grid_y = min(grid_y, 10)
+        bc.grid_x = min(grid_x, 50)
+        bc.grid_y = min(grid_y, 50)
 
         bin_w = bc.grid_x * GF_GRID
         bin_h = bc.grid_y * GF_GRID

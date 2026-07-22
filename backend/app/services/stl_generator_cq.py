@@ -708,64 +708,67 @@ class CQGridfinityGenerator(BinGenerator):
 
     @staticmethod
     def _split_along_axis(part, cut_points: list[float], axis: str) -> list:
+        """Split a shape along an axis at given cut positions using CadQuery workplane splitting.
+
+        Uses faces('>X') / faces('>Y') with workplane offsets to position cutting
+        planes, then calls .split(keepTop=True, keepBottom=True) to cleanly
+        decompose the solid.  Cuts are applied from the outermost face inward so
+        that each remainder's outermost face is a clean planar face from the
+        previous split.
+        """
         if not cut_points:
             return [part]
 
-        # cover the full extents of the part; use the part's own bounding box
-        # for a generous but safe slab size
-        try:
-            bbox = part.BoundingBox()
-            xmin, xmax = bbox.xmin, bbox.xmax
-            ymin, ymax = bbox.ymin, bbox.ymax
-            zmin, zmax = bbox.zmin, bbox.zmax
-        except Exception:
-            xmin = ymin = zmin = -500.0
-            xmax = ymax = zmax = 500.0
+        face_selector = ">X" if axis == "x" else ">Y"
 
-        z_center = (zmin + zmax) / 2
-        z_height = (zmax - zmin) + 20.0  # small safety margin
+        # Sort cuts descending so we always split from the rightmost / topmost
+        # face inward.  This keeps the remainder's outermost face at the previous
+        # cut plane, which is a clean planar face that the next split can use.
+        sorted_cuts = sorted(cut_points, reverse=True)
 
-        pieces = []
-        all_bounds = [xmin] + list(cut_points) + [xmax] if axis == "x" else [ymin] + list(cut_points) + [ymax]
+        pieces: list = []
+        remainder_wp = cq.Workplane().add(part)
 
-        for i in range(len(all_bounds) - 1):
-            lo, hi = all_bounds[i], all_bounds[i + 1]
-            center = (lo + hi) / 2
-            width = hi - lo
-
-            if width <= 0.01:
-                continue
-
-            if axis == "x":
-                slab = (
-                    cq.Workplane("XY")
-                    .box(width, ymax - ymin + 20.0, z_height)
-                    .translate((center, (ymin + ymax) / 2, z_center))
-                    .val()
-                )
-            else:
-                slab = (
-                    cq.Workplane("XY")
-                    .box(xmax - xmin + 20.0, width, z_height)
-                    .translate(((xmin + xmax) / 2, center, z_center))
-                    .val()
-                )
-
+        for cut_pos in sorted_cuts:
             try:
-                piece = part.intersect(slab)
-                # unwrap single-solid compounds for cleaner output
-                if hasattr(piece, "Solids"):
-                    solids = piece.Solids()
-                    if len(solids) == 1:
-                        piece = solids[0]
-                try:
-                    vol = piece.Volume()
-                except Exception:
-                    vol = 1.0
-                if vol > 0.01:
-                    pieces.append(piece)
+                rem_solids = remainder_wp.solids().vals()
+                if not rem_solids:
+                    break
+
+                rem_bb = rem_solids[0].BoundingBox()
+                rem_max = rem_bb.xmax if axis == "x" else rem_bb.ymax
+                offset = cut_pos - rem_max
+
+                result = remainder_wp.faces(face_selector).workplane(offset).split(
+                    keepTop=True, keepBottom=True
+                )
+                split_solids = result.solids().vals()
+
+                if len(split_solids) >= 2:
+                    # split_solids[0] = piece on the +axis side ("top")
+                    # split_solids[1] = piece on the -axis side (remainder)
+                    pieces.append(split_solids[0])
+                    remainder_wp = cq.Workplane().add(split_solids[1])
+                else:
+                    # Degenerate cut -- the plane did not actually split the
+                    # solid (e.g. cut_pos exactly equals a bounding-box edge).
+                    logger.debug(
+                        "Split at %s=%.1f produced only 1 solid, skipping",
+                        axis,
+                        cut_pos,
+                    )
             except Exception:
-                logger.warning("split slab %d failed, skipping", i, exc_info=True)
+                logger.warning(
+                    "split along %s at %.1f failed, skipping",
+                    axis,
+                    cut_pos,
+                    exc_info=True,
+                )
+
+        # Append the final remainder (the leftmost / bottommost piece)
+        final_solids = remainder_wp.solids().vals()
+        if final_solids:
+            pieces.append(final_solids[0])
 
         return pieces if pieces else [part]
 
