@@ -159,21 +159,29 @@ export function symmetrize(
   }
   if (!hasBothSides) return null
 
-  // mirror the kept half (excluding the axis seam points which are already
-  // shared between the two halves)
-  const mirrored = kept.map(p => reflectPoint(p, axis))
+  // snap the seam endpoints exactly onto the axis — the clip intersection
+  // math has floating-point imprecision that creates a hairline gap at the
+  // seam when the two halves are joined.
+  const seamA = constrainToAxis(kept[0], axis)
+  const seamB = constrainToAxis(kept[kept.length - 1], axis)
+  const clean = [seamA, ...kept.slice(1, -1), seamB]
+
+  // mirror the kept half
+  const mirrored = clean.map(p => reflectPoint(p, axis))
   mirrored.reverse()
 
-  // the symmetric polygon: kept half, then mirrored half (minus the duplicate
-  // seam points at the ends that connect the two halves)
-  const full = [...kept, ...mirrored.slice(1, -1)]
+  // combine: kept half + mirrored half (omit duplicate axis seam points)
+  const full = [...clean, ...mirrored.slice(1, -1)]
 
   // if the winding flipped, reverse kept + mirror again
   if (Math.sign(signedArea(full)) !== Math.sign(signedArea(points))) {
-    const rkept = [...kept].reverse()
-    const rmirrored = rkept.map(p => reflectPoint(p, axis))
+    const rkept = [...clean].reverse()
+    const rseamA = constrainToAxis(rkept[0], axis)
+    const rseamB = constrainToAxis(rkept[rkept.length - 1], axis)
+    const rclean = [rseamA, ...rkept.slice(1, -1), rseamB]
+    const rmirrored = rclean.map(p => reflectPoint(p, axis))
     rmirrored.reverse()
-    const rfull = [...rkept, ...rmirrored.slice(1, -1)]
+    const rfull = [...rclean, ...rmirrored.slice(1, -1)]
     const holes = symmetrizeHoles(fingerHoles, axis, keep, newId)
     return { points: rfull, fingerHoles: holes }
   }
