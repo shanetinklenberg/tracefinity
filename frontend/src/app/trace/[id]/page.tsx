@@ -293,6 +293,7 @@ export default function TracePage() {
         setMaskUrl(result.mask_url)
         setMaskVersion((v) => v + 1)
       }
+      setImageVersion(Date.now())
       setStep('edit')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'tracing failed')
@@ -318,6 +319,7 @@ export default function TracePage() {
         setMaskUrl(result.mask_url)
         setMaskVersion((v) => v + 1)
       }
+      setImageVersion(Date.now())
       setStep('edit')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to process mask')

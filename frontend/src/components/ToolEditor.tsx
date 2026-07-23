@@ -79,6 +79,14 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   // session-scoped "most accurate available" reference the slider re-derives from
   const baseRef = useRef<Point[] | null>(null)
   if (baseRef.current === null && points.length > 0) baseRef.current = points
+  // keep baseRef current across auto-rotate (which updates points via the parent)
+  const prevAutoRotatingRef = useRef(autoRotating)
+  useEffect(() => {
+    if (prevAutoRotatingRef.current && !autoRotating && points.length > 0) {
+      baseRef.current = [...points]
+    }
+    prevAutoRotatingRef.current = autoRotating
+  }, [autoRotating, points])
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [cutoutOpen, setCutoutOpen] = useState(false)
@@ -392,6 +400,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     onPointsRef.current(rotated.points)
     onHolesRef.current(rotated.fingerHoles)
     onRingsRef.current?.(rotated.interiorRings)
+    baseRef.current = rotated.points
     const m = imageTransformRef.current
     if (m && onImageTransformRef.current) {
       const rad = angleDeg * Math.PI / 180
@@ -443,6 +452,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     onPointsRef.current(newPts)
     onHolesRef.current(newHoles)
     onInteriorRingsChange?.(newRings)
+    baseRef.current = newPts
     const m = imageTransformRef.current
     if (m && onImageTransformRef.current) {
       const next = flipAround(m, axis, cx, cy)
@@ -767,6 +777,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       pushHistory({ points: finalPoints, fingerHoles: finalHoles, interiorRings: finalRings })
       if (dragging.type === 'rotate-polygon' && rotateDragRef.current) {
         const { delta, cx, cy } = rotateDragRef.current
+        baseRef.current = finalPoints
         const m = imageTransformRef.current
         if (m && delta !== 0 && onImageTransformRef.current) {
           const next = rotateAround(m, delta, cx, cy)
