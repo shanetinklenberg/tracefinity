@@ -74,6 +74,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const [symmetryAxis, setSymmetryAxis] = useState<SymmetryAxis | null>(null)
   const [keepSide, setKeepSide] = useState<KeepSide>('low')
   const [mirrorNote, setMirrorNote] = useState<string | null>(null)
+  const [mirrorCutouts, setMirrorCutouts] = useState(true)
   const [simplifyLevel, setSimplifyLevel] = useState(1)
   const simplifyLevelRef = useRef(1)
   // session-scoped "most accurate available" reference the slider re-derives from
@@ -87,11 +88,13 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const mirrorModeRef = useRef(mirrorMode)
   const axisRef = useRef(symmetryAxis)
   const keepSideRef = useRef(keepSide)
+  const mirrorCutoutsRef = useRef(mirrorCutouts)
   const preMirrorPointsRef = useRef<Point[]>([])
   const preMirrorHolesRef = useRef<FingerHole[]>([])
   useEffect(() => { mirrorModeRef.current = mirrorMode }, [mirrorMode])
   useEffect(() => { axisRef.current = symmetryAxis }, [symmetryAxis])
   useEffect(() => { keepSideRef.current = keepSide }, [keepSide])
+  useEffect(() => { mirrorCutoutsRef.current = mirrorCutouts }, [mirrorCutouts])
 
   // undo/redo
   const historyOnChange = useCallback((entry: HistoryEntry) => {
@@ -124,8 +127,15 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const displayRings = dragRings ?? currentRings
   const smoothedPoints = useMemo(() => {
     if (!smoothed || rawDisplayPoints.length <= 3) return null
-    return simplifyPolygon(rawDisplayPoints, smoothEpsilon(smoothLevel))
-  }, [smoothed, smoothLevel, rawDisplayPoints])
+    const simplified = simplifyPolygon(rawDisplayPoints, smoothEpsilon(smoothLevel))
+    // when mirror mode is active, re-symmetrize the simplified points so
+    // smoothing doesn't break the symmetric relationship between halves
+    if (mirrorMode && symmetryAxis) {
+      const result = symmetrize(simplified, fingerHoles, symmetryAxis, keepSide, () => '')
+      if (result) return result.points
+    }
+    return simplified
+  }, [smoothed, smoothLevel, rawDisplayPoints, mirrorMode, symmetryAxis, keepSide, fingerHoles])
   const displayPoints = smoothed && smoothedPoints ? smoothedPoints : rawDisplayPoints
 
   // refs for stale closure avoidance
@@ -491,7 +501,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     if (!cutout) return
     const axis = axisRef.current
     let updated: FingerHole[]
-    if (mirrorModeRef.current && axis) {
+    if (mirrorModeRef.current && axis && mirrorCutoutsRef.current) {
       if (isHoleOnAxis(cutout, axis)) {
         updated = [...fingerHoles, { ...cutout, ...constrainToAxis({ x: xMm, y: yMm }, axis) }]
       } else {
@@ -551,8 +561,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     setSelection({ type: 'hole', holeId })
     const pos = screenToMm(e.clientX, e.clientY)
     const axis = axisRef.current
-    const mirror = mirrorModeRef.current && axis ? findHolePartner(hole, fingerHoles, axis) : undefined
-    const onAxis = !!(mirrorModeRef.current && axis && isHoleOnAxis(hole, axis))
+    const mirror = mirrorModeRef.current && axis && mirrorCutoutsRef.current ? findHolePartner(hole, fingerHoles, axis) : undefined
+    const onAxis = !!(mirrorModeRef.current && axis && mirrorCutoutsRef.current && isHoleOnAxis(hole, axis))
     setDragging({ type: 'hole', holeId, startX: pos.x, startY: pos.y, origX: hole.x, origY: hole.y, mirrorId: mirror?.id, onAxis })
   }
 
@@ -575,7 +585,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       anchorY = hole.y + lx * sinR + ly * cosR
     }
     const axisR = axisRef.current
-    const mirrorR = mirrorModeRef.current && axisR ? findHolePartner(hole, fingerHoles, axisR) : undefined
+    const mirrorR = mirrorModeRef.current && axisR && mirrorCutoutsRef.current ? findHolePartner(hole, fingerHoles, axisR) : undefined
     setDragging({
       type: 'resize', holeId, startX: pos.x, startY: pos.y,
       origRadius: hole.radius, origWidth: hole.width, origHeight: hole.height,
@@ -591,7 +601,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     const pos = screenToMm(e.clientX, e.clientY)
     const startAngle = Math.atan2(pos.y - hole.y, pos.x - hole.x)
     const axisRo = axisRef.current
-    const mirrorRo = mirrorModeRef.current && axisRo ? findHolePartner(hole, fingerHoles, axisRo) : undefined
+    const mirrorRo = mirrorModeRef.current && axisRo && mirrorCutoutsRef.current ? findHolePartner(hole, fingerHoles, axisRo) : undefined
     setDragging({ type: 'rotate-hole', holeId, centerX: hole.x, centerY: hole.y, startAngle, origRotation: hole.rotation || 0, mirrorId: mirrorRo?.id })
   }
 
@@ -797,7 +807,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     if (selection?.type !== 'hole') return
     const target = fingerHoles.find(fh => fh.id === selection.holeId)
     const axis = axisRef.current
-    const partner = mirrorModeRef.current && axis && target ? findHolePartner(target, fingerHoles, axis) : undefined
+    const partner = mirrorModeRef.current && axis && mirrorCutoutsRef.current && target ? findHolePartner(target, fingerHoles, axis) : undefined
     const remove = new Set([selection.holeId, ...(partner ? [partner.id] : [])])
     const updated = fingerHoles.filter(fh => !remove.has(fh.id))
     pushHistory({ points, fingerHoles: updated, interiorRings: currentRings })
@@ -901,6 +911,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           keepSide={keepSide}
           flipKeepSide={flipKeepSide}
           onApplyMirror={mirrorMode ? applyMirror : undefined}
+          mirrorCutouts={mirrorCutouts}
+          onMirrorCutoutsChange={setMirrorCutouts}
           simplifyLevel={simplifyLevel}
           onSimplifyPreview={previewSimplify}
           onSimplifyCommit={commitSimplify}
