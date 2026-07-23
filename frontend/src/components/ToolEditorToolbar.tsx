@@ -1,7 +1,7 @@
 'use client'
 
 import { ReactNode } from 'react'
-import { MousePointer2, Plus, Minus, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Fingerprint, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, ArrowLeftRight, Waypoints, Check } from 'lucide-react'
+import { MousePointer2, Plus, Minus, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Fingerprint, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, ArrowLeftRight, Waypoints, Check, Scissors } from 'lucide-react'
 import type { KeepSide } from '@/lib/symmetry'
 import type { FingerHole } from '@/types'
 import { SNAP_GRID_MIN, SNAP_GRID_MAX } from '@/lib/constants'
@@ -30,6 +30,8 @@ interface Props {
   keepSide: KeepSide
   flipKeepSide: () => void
   onApplyMirror?: () => void
+  mirrorCutouts: boolean
+  onMirrorCutoutsChange: (v: boolean) => void
   simplifyLevel: number
   onSimplifyPreview: (level: number) => void
   onSimplifyCommit: () => void
@@ -61,6 +63,7 @@ export function ToolEditorToolbar({
   smoothed, smoothLevel, onSmoothedChange, onSmoothLevelChange,
   snapEnabled, setSnapEnabled, snapGrid, setSnapGrid,
   mirrorMode, toggleMirror, keepSide, flipKeepSide, onApplyMirror,
+  mirrorCutouts, onMirrorCutoutsChange,
   simplifyLevel, onSimplifyPreview, onSimplifyCommit, simplifyDisabled, nodeCount,
   canUndo, canRedo, handleUndo, handleRedo,
   cutoutOpen, setCutoutOpen,
@@ -262,6 +265,16 @@ export function ToolEditorToolbar({
                 Apply
               </button>
             )}
+            <button
+              onClick={() => onMirrorCutoutsChange(!mirrorCutouts)}
+              className={`px-2 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors ${
+                mirrorCutouts ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+              }`}
+              title={mirrorCutouts ? 'Cutouts are mirrored — click to disable' : 'Cutouts are not mirrored — click to enable'}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              Cutouts
+            </button>
             <button
               onClick={flipKeepSide}
               className="px-1.5 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors hover:bg-border/50 text-text-secondary"
